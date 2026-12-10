@@ -1,5 +1,7 @@
 # Claude 启动器
 
+[项目官网与下载说明](https://brainleech198.github.io/claude_tool/)
+
 Windows 上的 Claude Code 图形启动器：左边一列工作区，右边看选中的这一本、
 按一下开会话。单文件起家，现在拆成了一个包，目标是可以打包成
 安装程序转发给别人。
