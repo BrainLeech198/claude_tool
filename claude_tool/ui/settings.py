@@ -280,8 +280,11 @@ class SettingsMixin:
         """
         for child in self._model_agent_bar.winfo_children():
             child.destroy()
+        # 靠上对齐：三颗胶囊窄窗下会折成两行，标签按默认居中会落在一二行之间，
+        # 看着像它只属于第二行。
         tk.Label(self._model_agent_bar, text="给哪个换", bg=PAGE_BG, fg=MUTED,
-                 font=font(9)).pack(side="left", padx=(0, 8))
+                 font=font(9)).pack(side="left", anchor="n", padx=(0, 8),
+                                    pady=(7, 0))
         flow = PillFlow(
             self._model_agent_bar,
             [(agents.get(agent_id).label,
