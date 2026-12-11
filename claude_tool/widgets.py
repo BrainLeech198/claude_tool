@@ -76,10 +76,11 @@ def section_title(parent, text):
 
 
 class FitLabel(tk.Label):
-    r"""一段按**当前实际宽度**变形的说明文字。两种摆法（`mode`）：
+    r"""一段按**当前实际宽度**变形的说明文字。三种摆法（`mode`）：
 
       wrap  按字宽折行、标点不顶行首（`theme.wrap_text`）——中文长句用这个
-      mid   中间省略、两头都留（`theme.ellipsize_mid`）——路径用这个
+      mid   中间省略、两头都留（`theme.ellipsize_mid`）——一般路径用这个
+      path  断在 `\` `/` 后面（`theme.wrap_path`）——要把**全路径**摆给人看时用
 
     **不要再用 `wraplength=`**，两条都踩过：
 
@@ -177,6 +178,8 @@ class FitLabel(tk.Label):
         self._done = avail
         if self._mode == "mid":
             text = ellipsize_mid(self._raw, avail, self._size, self._bold)
+        elif self._mode == "path":
+            text = theme.wrap_path(self._raw, avail, self._size, self._bold)
         else:
             text = theme.wrap_text(self._raw, avail, self._size, self._bold)
         # 直接落到 tk.Label 上：走自己的 configure 会把 text 当"新原文"再排一遍，

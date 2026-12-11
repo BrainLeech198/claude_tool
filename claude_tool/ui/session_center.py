@@ -26,7 +26,14 @@ from claude_tool.theme import (
     TEXT,
     font,
 )
-from claude_tool.widgets import PillButton, Row, ScrollArea, fit_window, measure
+from claude_tool.widgets import (
+    PillButton,
+    Row,
+    ScrollArea,
+    fit_window,
+    measure,
+    note_label,
+)
 
 # 左边一次最多摆多少条。timeline 本身按每个工作区 200 条聚合，这里不再二次
 # 截断——搜索是在整份时间线上做的，摆多少就搜多少，免得"搜得到却找不到"。
@@ -157,22 +164,18 @@ class SessionCenter(tk.Toplevel):
         right.grid(row=0, column=2, sticky="nsew")
         self.preview_title_var = tk.StringVar()
         self.preview_meta_var = tk.StringVar()
-        tk.Label(right, textvariable=self.preview_title_var, bg=PAGE_BG, fg=TEXT,
-                 font=font(14, True), anchor="w", justify="left",
-                 wraplength=PANEL_W - 10).pack(fill="x")
-        tk.Label(right, textvariable=self.preview_meta_var, bg=PAGE_BG, fg=MUTED,
-                 font=font(9), anchor="w", justify="left",
-                 wraplength=PANEL_W - 10).pack(fill="x", pady=(4, 0))
+        note_label(right, textvariable=self.preview_title_var, width=PANEL_W - 10,
+                   fg=TEXT, size=14, bold=True).pack(fill="x")
+        note_label(right, textvariable=self.preview_meta_var, width=PANEL_W - 10,
+                   size=9).pack(fill="x", pady=(4, 0))
 
         # 搜索命中时把命中的那句话也摆出来：光看标题，用户不知道为什么会搜到它。
         self.match_var = tk.StringVar()
-        self.match_label = tk.Label(right, textvariable=self.match_var, bg=PAGE_BG,
-                                    fg=ACCENT, font=font(9), anchor="w",
-                                    justify="left", wraplength=PANEL_W - 10)
+        self.match_label = note_label(right, textvariable=self.match_var,
+                                      width=PANEL_W - 10, fg=ACCENT)
         self.tags_var = tk.StringVar()
-        self.tags_label = tk.Label(right, textvariable=self.tags_var, bg=PAGE_BG,
-                                   fg=MUTED, font=font(9), anchor="w",
-                                   justify="left", wraplength=PANEL_W - 10)
+        self.tags_label = note_label(right, textvariable=self.tags_var,
+                                     width=PANEL_W - 10)
 
         self.actions_row = tk.Frame(right, bg=PAGE_BG)
         self.actions_row.pack(fill="x", pady=(10, 8))
@@ -516,10 +519,8 @@ class SessionCenter(tk.Toplevel):
             for button in (self.continue_btn, self.favorite_btn, self.tags_btn,
                            self.rename_btn, self.delete_btn):
                 button.set_enabled(False)
-            tk.Label(self.preview_area.inner, text="选一条就能看到最近聊了什么。",
-                     bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w",
-                     wraplength=PANEL_W - 20, justify="left",
-                     ).pack(fill="x", pady=6)
+            note_label(self.preview_area.inner, "选一条就能看到最近聊了什么。",
+                       width=PANEL_W - 20).pack(fill="x", pady=6)
             return
 
         for button in (self.continue_btn, self.favorite_btn, self.tags_btn,
@@ -557,9 +558,9 @@ class SessionCenter(tk.Toplevel):
                      bg=PANEL_BG, fg=ACCENT if is_user else MUTED,
                      font=font(9, True), anchor="w").pack(
                          fill="x", padx=10, pady=(8, 0))
-            tk.Label(card, text=self._clip(message["text"]), bg=PANEL_BG, fg=TEXT,
-                     font=font(10), anchor="w", justify="left",
-                     wraplength=PANEL_W - 30).pack(fill="x", padx=10, pady=(3, 9))
+            note_label(card, self._clip(message["text"]), width=PANEL_W - 30,
+                       bg=PANEL_BG, fg=TEXT, size=10,
+                       ).pack(fill="x", padx=10, pady=(3, 9))
         if not messages:
             tk.Label(self.preview_area.inner, text="这条会话里还没有可预览的文字。",
                      bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w").pack(fill="x")

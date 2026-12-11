@@ -208,9 +208,8 @@ class SettingsMixin:
             frame.destroy()
         frame = tk.Frame(self._settings_body, bg=PAGE_BG)
         self._settings_pages[key] = frame
-        tk.Label(frame, text="无法打开插件设置「{}」{}。".format(title, reason),
-                 bg=PAGE_BG, fg=WARN, font=font(9), anchor="w", justify="left",
-                 wraplength=SETTINGS_MIN_W - 200).pack(anchor="w")
+        note_label(frame, "无法打开插件设置「{}」{}。".format(title, reason),
+                   width=SETTINGS_MIN_W - 200, fg=WARN).pack(anchor="w")
         return frame
 
     def _settings_render_foot(self):
@@ -328,11 +327,12 @@ class SettingsMixin:
             text.pack(side="left", fill="x", expand=True)
             tk.Label(text, text=profile.label, bg=PANEL_BG, fg=TEXT,
                      font=font(10, True), anchor="w").pack(fill="x")
-            tk.Label(text,
-                     text=found or "没找到。装上它才能用这一档开会话。",
-                     bg=PANEL_BG, fg=OK if found else WARN, font=font(9),
-                     anchor="w", justify="left",
-                     wraplength=SETTINGS_W - 300).pack(fill="x", pady=(2, 0))
+            note_label(text,
+                       found or "没找到。装上它才能用这一档开会话。",
+                       width=None if found else SETTINGS_W - 300, bg=PANEL_BG,
+                       fg=OK if found else WARN,
+                       mode="path" if found else "wrap",
+                       ).pack(fill="x", pady=(2, 0))
 
     def _refresh_tools_page(self):
         """装完回来把「命令行」那页重画一遍。没开着设置窗、或者不在这页就算了。"""
@@ -497,16 +497,15 @@ class SettingsMixin:
         Tip(check, "现在就去官网问一次有没有新版")
         # 地址换成独占一行：跟两颗按钮挤在同一行时，640 宽下它被裁成
         # "https://brainleech198.github.io/clau"，后半截没了（想手抄的人反而抄不到
-        # 全的）。单独一行给它整幅宽度，还放不下就折行。
-        tk.Label(parent, text=versions.SITE, bg=PAGE_BG, fg=MUTED, font=font(9),
-                 anchor="w", justify="left",
-                 wraplength=SETTINGS_W - 200).pack(fill="x", pady=(8, 0))
+        # 全的）。单独一行给它整幅宽度；还放不下就中间省略——按字拆会断成
+        # "…/cla" + "ude_tool/"，抄下来是错的。
+        note_label(parent, versions.SITE, width=SETTINGS_W - 200, mode="mid",
+                   ).pack(fill="x", pady=(8, 0))
 
         # 查的结果落在这一行上（update._say_self_check 往这儿写）。只看主窗底栏
         # 那条反馈是不够的——设置窗是独立的 Toplevel，常常正盖在主窗上面。
-        tk.Label(parent, textvariable=self.self_check_note_var, bg=PAGE_BG,
-                 fg=TEXT, font=font(9), anchor="w", justify="left",
-                 wraplength=SETTINGS_W - 200).pack(fill="x", pady=(14, 0))
+        note_label(parent, textvariable=self.self_check_note_var,
+                   width=SETTINGS_W - 200, fg=TEXT).pack(fill="x", pady=(14, 0))
 
         note_label(parent,
                    "启动器每次开都会自己去官网看一眼，落后了才在顶栏提一句；"

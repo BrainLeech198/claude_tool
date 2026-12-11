@@ -64,6 +64,7 @@ from claude_tool.widgets import (
     Tip,
     frame_insets,
     make_entry,
+    note_label,
     section_title,
 )
 
@@ -694,15 +695,12 @@ class Launcher(NavMixin, DetailMixin, SettingsMixin, UpdateMixin, ModelsMixin,
         self.feedback_var = tk.StringVar(
             value="左边点一本，右边按「新会话」；行首那个数字按住 Ctrl 就能直接开，"
                   "Ctrl+F 跳到筛选框。")
-        feedback = tk.Label(footer, textvariable=self.feedback_var, bg=PAGE_BG,
-                            fg=TEXT, font=font(9), anchor="w", justify="left")
+        # 这行会长：搬迁之后那条整路径、插件装好之后的提示，都可能比窗口宽。
+        # note_label 跟着自己的实际宽度重折（宽窗口窄窗口都跟得上），中文长句也
+        # 不会在第一个空格处提前断；往这儿塞路径不会被劈成两半。
+        feedback = note_label(footer, textvariable=self.feedback_var, fg=TEXT,
+                              gap=2 * PAGE_GUTTER)
         feedback.pack(fill="x", padx=PAGE_GUTTER, pady=8)
-        # 长消息（搬迁之后那条整路径之类）得能折行——不折就被横着裁掉半截。折到
-        # 多宽跟着自己的实际宽度走：窗口拉宽拉窄都跟着变，不用去猜窗口尺寸。
-        # 宽度还没量出来时（首帧可能是 1）不折，否则会按 1 像素把每个字拆成一行。
-        feedback.bind("<Configure>",
-                      lambda e: feedback.configure(
-                          wraplength=e.width if e.width > 40 else 0))
 
         body = tk.Frame(self, bg=PAGE_BG)
         body.pack(fill="both", expand=True, padx=PAGE_GUTTER)

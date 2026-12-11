@@ -20,7 +20,14 @@ from claude_tool.handoff import HANDOFF_FILE
 from claude_tool.presets import discover_presets
 from claude_tool.theme import (BORDER, HOVER_BG, MUTED, OK, PAGE_BG, TEXT,
                                font, wrap_text)
-from claude_tool.widgets import PillButton, Row, ScrollArea, Tip, agent_style
+from claude_tool.widgets import (
+    PillButton,
+    Row,
+    ScrollArea,
+    Tip,
+    agent_style,
+    note_label,
+)
 
 
 # 右栏该有多宽。它不是"右栏就直接摆这么宽"——右栏是 fill="both" + expand，多宽
@@ -106,8 +113,10 @@ class DetailMixin:
             title_row, textvariable=self.detail_title_var, bg=PAGE_BG,
             fg=TEXT, font=font(16, True), anchor="w")
         self._detail_title_label.pack(side="left", fill="x", expand=True)
-        tk.Label(parent, textvariable=self.detail_path_var, bg=PAGE_BG,
-                 fg=MUTED, font=font(9), anchor="w").pack(fill="x")
+        # 路径按分隔符折行而不是硬裁：深家目录下这条能长到把右栏撑满，裁掉后半截
+        # 就看不出是哪一本；断在 \ 后面照样能一眼认出层级。
+        note_label(parent, textvariable=self.detail_path_var, mode="path",
+                   ).pack(fill="x")
         tk.Label(parent, textvariable=self.detail_meta_var, bg=PAGE_BG,
                  fg=MUTED, font=font(9), anchor="w").pack(fill="x", pady=(10, 0))
 

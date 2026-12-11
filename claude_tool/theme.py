@@ -14,6 +14,7 @@
 和按钮上的白字都是 #ffffff，一张表会把白字也当成背景色换掉。分开之后，
 "当前是背景色" 和 "当前是前景色" 各查各的表，互不串门。
 """
+import re
 import sys
 import tkinter as tk
 from tkinter import font as tkfont
@@ -615,4 +616,39 @@ def wrap_text(text, max_width, size=11, bold=False):
     lines = _balance_tail(lines, max_width, size, bold)
     # 匀完末行有可能把标点搬到行首（搬过来的那个单位正好以标点开头）。
     _fix_punct(lines, start=max(1, len(lines) - 2))
+    return "\n".join(lines)
+
+
+def wrap_path(text, max_width, size=11, bold=False):
+    r"""路径折行：断在分隔符**后面**，不劈目录名。
+
+    设置窗「命令行」那页要把 agent 装在哪摆给用户看：按字宽硬折会断成
+    `...\Microsoft\Win` + `Get\Packages\...`，看着像路径本身写错了；中间省略又
+    让人看不到全路径（想照着抄一段就没了）。这里按 `\` 和 `/` 切段，每段连着
+    分隔符一起搬到下一行——读起来是分层路径，不是一串断字。
+
+    单段比一行还宽（超长目录名）才退回 `wrap_text` 按字拆。
+    """
+    text = str(text or "")
+    if max_width <= 0 or not text:
+        return text
+    lines = []
+    line = ""
+    for seg in [s for s in re.split(r"(?<=[\\/])", text) if s]:
+        if measure(seg, size, bold) > max_width:
+            pieces = wrap_text(seg, max_width, size, bold).split("\n")
+            if line and measure(line + pieces[0], size, bold) <= max_width:
+                line += pieces.pop(0)      # 当前行还塞得下第一截，就别急着换行
+            if line:
+                lines.append(line)
+                line = ""
+            lines.extend(pieces[:-1])
+            line = pieces[-1] if pieces else ""
+            continue
+        if line and measure(line + seg, size, bold) > max_width:
+            lines.append(line)
+            line = seg
+        else:
+            line += seg
+    lines.append(line)
     return "\n".join(lines)
