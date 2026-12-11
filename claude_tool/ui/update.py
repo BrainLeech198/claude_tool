@@ -17,6 +17,7 @@ from claude_tool import selfupdate
 from claude_tool import versions
 from claude_tool import __version__
 from claude_tool import agents
+from claude_tool import gateway
 from claude_tool.agent import CREATE_NO_WINDOW, find_agent, spawn_prefix
 from claude_tool.config import save_config
 from claude_tool.host import open_url
@@ -56,6 +57,10 @@ class _SelfUpdateAction:
             handoff, self.handoff = self.handoff, None
         if handoff is not None:
             handoff.cancel()
+
+    def is_cancelled(self):
+        with self.lock:
+            return self.cancelled
 
 
 class UpdateMixin:
@@ -379,8 +384,10 @@ class UpdateMixin:
             self._self_pill.destroy()
         pill = PillButton(self.top_line, "下载最新版 " + release.latest,
                           self._download_update, primary=True, bg=PANEL_BG)
-        Tip(pill, "点一下：把这一版的安装包下到 ~/.claude_tool/downloads，"
-                  "下完问你要不要现在装")
+        cache = "系统 Downloads 文件夹" if selfupdate.INSTALLER else \
+            "~/.claude_tool/downloads"
+        Tip(pill, "点一下：把这一版的安装包下到{}，下完问你要不要现在装"
+            .format(cache))
         pill.pack(side="left", padx=(10, 0))
         self._self_pill = pill
         self._say_self_check(
@@ -476,7 +483,9 @@ class UpdateMixin:
             "下好了，现在装吗",
             "新版安装包下好了：\n{}\n\n"
             "装它得先把启动器关掉——安装程序要覆写的就是正在跑的这些文件。\n"
-            "（内嵌终端里那个 claude 会跟着一起关；开在独立窗口里的不受影响。）\n\n"
+            "内嵌终端里的 claude 会跟着一起关；更新前还会停止本地模型网关，"
+            "依赖这个网关的独立会话（包括 OpenAI Responses 配置）也会断开。"
+            "请先保存这些会话的进度。直接连接其他服务商的独立会话不受影响。\n\n"
             "现在关掉启动器并运行安装包吗？选「否」的话文件留在那儿，"
             "你自己双击也行。".format(path))
         if self._closing or self._self_action is not action:
@@ -488,13 +497,23 @@ class UpdateMixin:
         if self._busy():
             self._defer_install(path)
             return
-        self.feedback_var.set("正在准备安装助手…")
+        self.feedback_var.set("正在准备安装，并停止本地模型网关…")
         results = self.self_queue
 
         def work():
+            handoff = None
             try:
                 handoff = selfupdate.prepare_install(path)
+                if action.is_cancelled():
+                    handoff.cancel()
+                    return
+                state = gateway.stop()
+                if state.get("running"):
+                    raise RuntimeError(
+                        "本地模型网关仍在运行。请结束使用该网关的会话后重试。")
             except Exception as error:
+                if handoff is not None:
+                    handoff.cancel()
                 results.put(("handoff", action, path, str(error)))
             else:
                 action.publish_handoff(handoff)

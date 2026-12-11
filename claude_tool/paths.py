@@ -21,10 +21,32 @@ CONFIG_FILE = os.path.join(TOOL_DIR, "launcher.json")
 PRESET_DIR = os.path.join(TOOL_DIR, "claude_settings")
 WORKPLACE_DIR = os.path.join(TOOL_DIR, "workplace")
 
-# 启动器自己升级时下载的安装包落在哪儿。留在用户数据目录下面（而不是系统临时
-# 目录）是有意的：装完那一步用户没点"是"、或者安装包跑不起来，文件还在原地，
-# 他自己能找过去双击。名字跟安装包同名，一看就知道是哪一版（见 selfupdate.py）。
-DOWNLOAD_DIR = os.path.join(TOOL_DIR, "downloads")
+def _download_directory():
+    """启动器升级包的可见缓存目录。
+
+    Windows 跟随系统配置的 Downloads 已知文件夹（可能被重定向到别的盘）；
+    注册表不可读时退回用户目录下的 Downloads。其他平台保留原有私有缓存位置。
+    """
+    if sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(
+                    winreg.HKEY_CURRENT_USER,
+                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as key:
+                value, _kind = winreg.QueryValueEx(
+                    key, "{374DE290-123F-4565-9164-39C4925E467B}")
+            value = os.path.expandvars(str(value).strip())
+            if value and os.path.isabs(value):
+                return value
+        except (ImportError, OSError):
+            pass
+        return os.path.join(os.path.expanduser("~"), "Downloads")
+    return os.path.join(TOOL_DIR, "downloads")
+
+
+# Windows 上放进用户能看见、能自行清理的系统 Downloads 目录。文件名沿用安装包
+# 自己的版本名；用户取消安装或安装失败时文件还留着，可直接双击重试。
+DOWNLOAD_DIR = _download_directory()
 
 # 便携版 Node + npm 那条路（见 install.node_setup）把东西搁在这儿：官方那个
 # Node 便携包解在这，npm 的 --prefix 也指着它，所以 claude 的 shim 就跟 node

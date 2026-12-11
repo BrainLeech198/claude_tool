@@ -31,6 +31,18 @@ window.MIRROR_BASE = "https://github.com/BrainLeech198/claude_tool/releases/down
 // 也拿官网上这个数当兜底（npm 问不到的时候用）——改它没用，那是打包时写死的。
 window.RELEASES = [
   {
+    "version": "1.5.3",
+    "date": "2026-12-11",
+    "notes": "Windows 启动器更新会自动停止占用安装文件的本地网关，新安装包也会存到系统 Downloads。\n\n新增\n- Windows 新版安装包保存到系统 Downloads，用户可查看和清理。\n\n修复\n- 安装前停止本地模型网关，避免其进程占用 claude_tool.exe。\n- 网关无法退出时取消安装交接并提示原因；提醒用户依赖网关的独立会话会断开。",
+    "claude": "2.1.150",
+    "windows": {
+      "file": "ClaudeLauncher-1.5.3-Setup.exe",
+      "size": 11276988
+    },
+    "linux": null,
+    "macos": null
+  },
+  {
     "version": "1.5.2",
     "date": "2026-11-25",
     "notes": "Windows 更新会先在后台准备，等启动器退出再运行安装器。工作区搬迁会保护共享的会话记录，路径无效时保留输入。切换模型后续接指定会话，预设更换后不再显示旧测试结果。插件设置已接入启动器设置，同时修复了内嵌终端追踪、托盘恢复和安全启动重置窗口的问题。",
