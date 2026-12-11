@@ -354,8 +354,9 @@ def test_preset(path, timeout=15):
 
     payload = json.dumps({
         "model": model,
-        "max_tokens": 1,
-        "messages": [{"role": "user", "content": "hi"}],
+        # Responses API 的输出上限不能低于 16，网关会原值转发。
+        "max_tokens": 16 if protocol_of(path) == "openai-responses" else 1,
+        "messages": [{"role": "user", "content": "Reply only: OK"}],
     }).encode("utf-8")
     request = urllib.request.Request(
         base + "/v1/messages", data=payload,
