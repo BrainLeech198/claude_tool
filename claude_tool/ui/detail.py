@@ -19,7 +19,7 @@ from claude_tool.config import humanize_ago, last_chat_time, save_config
 from claude_tool.handoff import HANDOFF_FILE
 from claude_tool.presets import discover_presets
 from claude_tool.theme import (BORDER, HOVER_BG, MUTED, OK, PAGE_BG, TEXT,
-                               font)
+                               font, wrap_text)
 from claude_tool.widgets import PillButton, Row, ScrollArea, Tip, agent_style
 
 
@@ -228,8 +228,7 @@ class DetailMixin:
         self.detail_plugin_area.pack(fill="x")
         # 没有可画的面板时说一句，不要给用户一页白板。
         self.plugin_empty = tk.Label(self.plugins_tab, bg=PAGE_BG, fg=MUTED,
-                                     font=font(9), anchor="w", justify="left",
-                                     wraplength=380)
+                                     font=font(9), anchor="w", justify="left")
 
         self._refresh_tabs()
 
@@ -320,7 +319,7 @@ class DetailMixin:
         if label is None:
             return
         if text:
-            label.configure(text=text)
+            label.configure(text=wrap_text(text, 380, 9))
             if label.winfo_manager() != "pack":
                 label.pack(fill="x", pady=(8, 0))
         elif label.winfo_manager() == "pack":

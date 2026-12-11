@@ -30,6 +30,7 @@ from claude_tool.theme import (
     WARN,
     WARN_HOVER,
     ellipsize,
+    ellipsize_mid,
     font,
     measure,
     resolve,
@@ -437,8 +438,8 @@ class Row(tk.Canvas):
                              anchor="w", fill=ACCENT if self.active else TEXT,
                              font=title_font)
             self.create_text(x, height / 2 + 11,
-                             text=ellipsize(self.subtitle, subtitle_room), anchor="w",
-                             fill=MUTED, font=font(9))
+                             text=ellipsize_mid(self.subtitle, subtitle_room),
+                             anchor="w", fill=MUTED, font=font(9))
             for caption, x1, x2 in chips:
                 cy = height / 2 + 11
                 rounded_rect(self, x1, cy - 8, x2, cy + 8, RADIUS_CHIP,
@@ -557,12 +558,19 @@ class ScrollArea(tk.Frame):
         self.auto_size = auto_size
         self.canvas = tk.Canvas(self, height=max_height, bg=bg,
                                 highlightthickness=0, borderwidth=0)
-        self.bar = ttk.Scrollbar(self, orient="vertical",
+        # 滚动条套一个定宽的空框：ttk.Scrollbar 的请求宽度在 clam 主题下算出来是
+        # 1 像素（style 里那个 width=8 管不着它的 trough 元素），直接 pack 出去
+        # 等于没有——列表长到滚起来，屏幕上却看不到任何"还能往下"的提示。外面
+        # 这个 Frame 把宽度钉住，里面的滚动条 fill 满它。
+        self.bar_holder = tk.Frame(self, bg=bg, width=8)
+        self.bar_holder.pack_propagate(False)
+        self.bar = ttk.Scrollbar(self.bar_holder, orient="vertical",
                                  style="Slim.Vertical.TScrollbar",
                                  command=self.canvas.yview)
+        self.bar.pack(fill="both", expand=True)
         self.canvas.configure(yscrollcommand=self.bar.set)
         self.canvas.pack(side="left", fill="both", expand=True)
-        self.bar.pack(side="right", fill="y")
+        self.bar_holder.pack(side="right", fill="y", padx=(2, 0))
         self._syncing_bar = False
 
         self.inner = tk.Frame(self.canvas, bg=bg)
@@ -598,11 +606,11 @@ class ScrollArea(tk.Frame):
         self._syncing_bar = True
         try:
             need = self.inner.winfo_reqheight() > self.canvas.winfo_height() + 1
-            shown = bool(self.bar.winfo_manager())
+            shown = bool(self.bar_holder.winfo_manager())
             if need and not shown:
-                self.bar.pack(side="right", fill="y")
+                self.bar_holder.pack(side="right", fill="y", padx=(2, 0))
             elif not need and shown:
-                self.bar.pack_forget()
+                self.bar_holder.pack_forget()
         except tk.TclError:
             pass
         finally:

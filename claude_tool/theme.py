@@ -138,8 +138,10 @@ MIDNIGHT = {
     "ALERT_BG": "#2c1e1b",
     "PRIMARY_FG": "#0d1513",
     "ROW_ACTION_HOVER": "#2f3532",
-    "SCROLL_THUMB": "#3d4441",
-    "SCROLL_THUMB_HOVER": "#4f5753",
+    # 深色下原来这俩跟页面底几乎同色，滚动条装上了等于看不见（0.6 实测
+    # 宽度还算出来只有 1 像素，两件事叠在一起，谁也看不出列表能滚）。
+    "SCROLL_THUMB": "#525b56",
+    "SCROLL_THUMB_HOVER": "#6a746e",
     "TERM_BG": "#0e0f12",
     "AGENT_CLAUDE": "#e08a6d",
     "AGENT_CLAUDE_BG": "#3a2a24",
@@ -166,8 +168,8 @@ ABYSS = {
     "ALERT_BG": "#2b1b1e",
     "PRIMARY_FG": "#0b1017",
     "ROW_ACTION_HOVER": "#28323f",
-    "SCROLL_THUMB": "#394657",
-    "SCROLL_THUMB_HOVER": "#4d5b6e",
+    "SCROLL_THUMB": "#4d6280",
+    "SCROLL_THUMB_HOVER": "#69809f",
     "TERM_BG": "#090c11",
     "AGENT_CLAUDE": "#e0916f",
     "AGENT_CLAUDE_BG": "#3a2a23",
@@ -194,8 +196,8 @@ PLUM = {
     "ALERT_BG": "#2f1d22",
     "PRIMARY_FG": "#1a1220",
     "ROW_ACTION_HOVER": "#362c3b",
-    "SCROLL_THUMB": "#453a4a",
-    "SCROLL_THUMB_HOVER": "#594c5f",
+    "SCROLL_THUMB": "#5b4c62",
+    "SCROLL_THUMB_HOVER": "#75628a",
     "TERM_BG": "#100c12",
     "AGENT_CLAUDE": "#e69a7a",
     "AGENT_CLAUDE_BG": "#3d2a26",
@@ -451,11 +453,63 @@ def ellipsize(text, max_width, size=11, bold=False):
     return text + "…"
 
 
+def ellipsize_mid(text, max_width, size=11, bold=False):
+    """中间省略，两头都留：`D:\\File\\…\\工作区\\claude_tool`。
+
+    给路径用。左栏三本工作区的路径前缀全是 `D:\\File\\idea\\ai\\...`，按开头截
+    出来三条一模一样，光看副标题根本分不出是哪一本；目录名在末尾，那才是能认
+    人的部分。尾部留 65% 宽度、头部补满剩下的。
+    """
+    if measure(text, size, bold) <= max_width:
+        return text
+    ell = "…"
+    room = max_width - measure(ell, size, bold)
+    if room <= 0:
+        return ell
+    tail = ""
+    for char in reversed(text):
+        if measure(char + tail, size, bold) > room * 0.65:
+            break
+        tail = char + tail
+    head_room = room - measure(tail, size, bold)
+    head = ""
+    for char in text[:len(text) - len(tail)]:
+        if measure(head + char, size, bold) > head_room:
+            break
+        head += char
+    return head + ell + tail
+
+
 # 中文行首禁排的标点。Tk 自己的 wraplength 是照着英文写的——只在空格处断行，
 # 一整句没有空格的中文它要么整段不折、要么在空格处提前断（设置页那些说明文字
 # 就是这么断成"每个 agent"半行的）。这个表给 wrap_text 收尾用：贪心断完之后，
 # 把跑到行首的标点挪回上一行末尾。
 NO_LINE_START = "，。、；：！？）】」』》〉”’,.;:!?)]}%…"
+
+# 折行时当成一个整体的字符：西文单词、路径、命令名。不这么做的话
+# "Stop hook 是 claude 干完活…" 会在 "claud" 和 "e" 之间断开——中文按字断没问题，
+# 西文按字断就是把词劈两半。
+_GLUED = "-_/\\:@+%#&'\"()[]{}<>~=|$."
+
+
+def _wrap_units(text):
+    """把文本切成折行的最小单位：中文一个字一个单位，西文一个词一个单位。"""
+    unit = ""
+    for char in text:
+        if char == "\n":
+            if unit:
+                yield unit
+                unit = ""
+            yield "\n"
+        elif char.isascii() and (char.isalnum() or char in _GLUED):
+            unit += char
+        else:
+            if unit:
+                yield unit
+                unit = ""
+            yield char
+    if unit:
+        yield unit
 
 
 def wrap_text(text, max_width, size=11, bold=False):
@@ -463,24 +517,40 @@ def wrap_text(text, max_width, size=11, bold=False):
 
     给说明文字用：中文没有空格，交给 Tk 的 wraplength 会断出很短的半行（实测
     "每个 agent 都得先有自己的命令行…" 被断成第一行只有"每个 agent"）。这里
-    逐字量宽累加，断在放不下的那个字之前；断完再把行首标点挪回上一行——中文
-    排版不该让逗号句号顶在行头。max_width 太小（首帧宽度没算出来）就原样返回。
+    逐单位量宽累加，断在放不下的那个之前；断完再把行首标点挪回上一行——中文
+    排版不该让逗号句号顶在行头。单词、路径这类西文整体不拆。
+
+    max_width 太小（首帧宽度没算出来）就原样返回。
     """
     text = str(text or "")
     if max_width <= 0 or not text:
         return text
     lines = []
     line = ""
-    for char in text:
-        if char == "\n":
+    for unit in _wrap_units(text):
+        if unit == "\n":
             lines.append(line)
             line = ""
             continue
-        if line and measure(line + char, size, bold) > max_width:
+        too_wide = (measure(line + unit, size, bold) if line
+                    else measure(unit, size, bold)) > max_width
+        if not too_wide:
+            line += unit
+            continue
+        if line:
             lines.append(line)
-            line = char
-        else:
-            line += char
+            line = ""
+        if measure(unit, size, bold) <= max_width:
+            line = unit.lstrip()
+            continue
+        # 单个词比一行还宽（超长 URL、不带空格的命令）：只能按字拆，否则这一行
+        # 会被撑出容器。
+        for char in unit:
+            if line and measure(line + char, size, bold) > max_width:
+                lines.append(line)
+                line = char
+            else:
+                line += char
     lines.append(line)
     for index in range(1, len(lines)):
         # 行首是禁止行首的标点：接到上一行末尾。宁可那一行略宽一两个字，
