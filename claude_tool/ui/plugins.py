@@ -43,7 +43,7 @@ from claude_tool.theme import (
     WARN,
     font,
 )
-from claude_tool.widgets import PillButton, fit_window
+from claude_tool.widgets import PillButton, fit_window, note_label
 
 # 插件管理窗的大小。够摆三四个插件卡片，再多往下滚。
 PLUGINS_W, PLUGINS_H = 560, 460
@@ -164,10 +164,8 @@ class PluginsMixin:
                 build(holder, entry)
             except Exception as exc:                  # noqa: BLE001
                 # 一个插件画自己面板时炸了，不能让右栏整个空掉。
-                tk.Label(holder, text="插件面板出错：{}: {}".format(
-                    type(exc).__name__, exc), bg=PAGE_BG, fg=WARN, font=font(9),
-                    anchor="w", justify="left", wraplength=380,
-                ).pack(anchor="w")
+                note_label(holder, "插件面板出错：{}: {}".format(
+                    type(exc).__name__, exc), fg=WARN, size=9).pack(anchor="w")
             holders.append(holder)
         drawn = [holder for holder in holders if holder.winfo_children()]
         for holder in holders:
@@ -236,14 +234,14 @@ class PluginsMixin:
         head.pack(fill="x", padx=16, pady=(14, 0))
         tk.Label(head, text="插件都放在这个目录里", bg=PAGE_BG, fg=MUTED,
                  font=font(9)).pack(anchor="w")
-        tk.Label(head, text=USER_PLUGIN_DIR, bg=PAGE_BG, fg=TEXT, font=font(9),
-                 anchor="w", justify="left", wraplength=PLUGINS_W - 60,
-                 ).pack(anchor="w", pady=(2, 0))
-        tk.Label(head, text="插件文件夹、或者 .zip 插件包，直接丢进这个目录就行；"
-                            "按「重新扫描」就会认出来。\n"
-                            "新插件第一次要在这里点一下「启用」，之后立刻生效，不用重启。",
-                 bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w",
-                 justify="left", wraplength=PLUGINS_W - 60).pack(anchor="w")
+        # 目录路径走「中间省略」：插件窗宽 420～560 可变，硬折会把路径断在
+        # `...\clau` / `de_tool\plugins` 这种认不出人的地方；两头留才看得出是哪儿。
+        note_label(head, USER_PLUGIN_DIR, size=9, fg=TEXT, mode="mid",
+                   ).pack(anchor="w", pady=(2, 0))
+        note_label(head, "插件文件夹、或者 .zip 插件包，直接丢进这个目录就行；"
+                         "按「重新扫描」就会认出来。\n"
+                         "新插件第一次要在这里点一下「启用」，之后立刻生效，不用重启。",
+                   ).pack(anchor="w")
 
         tk.Frame(win, bg=BORDER, height=1).pack(fill="x", padx=16, pady=(12, 0))
 
@@ -260,10 +258,13 @@ class PluginsMixin:
                    bg=PAGE_BG).pack(side="left", padx=(6, 0))
 
         # 小屏上 560×460 也可能顶出工作区，按屏幕收一遍再摆。
+        # 下限跟着 min_w/min_h 走（不是跟着算出来的 width/height）：后者在屏幕放
+        # 得下时就是 560×460，拿它当 minsize 等于把窗口钉死，用户想缩窄缩不了。
+        min_w, min_h = min(PLUGINS_W, 420), min(PLUGINS_H, 340)
         _x, _y, width, height = fit_window(
             win, PLUGINS_W, PLUGINS_H, anchor=self,
-            min_w=min(PLUGINS_W, 420), min_h=min(PLUGINS_H, 340), margin=16)
-        win.minsize(width, height)
+            min_w=min_w, min_h=min_h, margin=16)
+        win.minsize(min_w, min_h)
 
     def _close_plugins(self):
         if self._plugins_win is not None and self._plugins_win.winfo_exists():
@@ -335,10 +336,8 @@ class PluginsMixin:
         if not plugins:
             tk.Label(body, text="还没有插件。", bg=PAGE_BG, fg=TEXT,
                      font=font(10, True), anchor="w").pack(anchor="w", pady=(6, 4))
-            tk.Label(body, text="把插件文件夹或 .zip 插件包放进上面那个目录，"
-                                "再按「重新扫描」。",
-                     bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w",
-                     justify="left", wraplength=PLUGINS_W - 60).pack(anchor="w")
+            note_label(body, "把插件文件夹或 .zip 插件包放进上面那个目录，"
+                             "再按「重新扫描」。").pack(anchor="w")
             return
         for plugin in plugins:
             self._render_plugin_card(body, plugin)
@@ -361,20 +360,17 @@ class PluginsMixin:
                      font=font(9)).pack(side="left", padx=(8, 0))
 
         # 路径摆出来是信任模型要的（设计说明 5.1/5.3）：点「启用」等于让这段代码
-        # 在宿主进程里跑，"这是哪儿的代码"得让用户看得见，光有名字不够。
-        tk.Label(card, text=plugin.path, bg=PAGE_BG, fg=MUTED, font=font(8),
-                 anchor="w", justify="left",
-                 wraplength=PLUGINS_W - 60).pack(anchor="w", pady=(2, 0))
+        # 在宿主进程里跑，"这是哪儿的代码"得让用户看得见，光有名字不够。路径比一行
+        # 长得多，所以中间省略、两头留：末尾那截（插件目录名）才是能认人的部分。
+        note_label(card, plugin.path, size=8, mode="mid").pack(anchor="w",
+                                                               pady=(2, 0))
 
         if plugin.manifest and plugin.manifest.description:
-            tk.Label(card, text=plugin.manifest.description, bg=PAGE_BG,
-                     fg=MUTED, font=font(9), anchor="w", justify="left",
-                     wraplength=PLUGINS_W - 60).pack(anchor="w", pady=(2, 0))
+            note_label(card, plugin.manifest.description).pack(anchor="w",
+                                                              pady=(2, 0))
 
         note, color = self._plugin_status(plugin)
-        tk.Label(card, text=note, bg=PAGE_BG, fg=color, font=font(9),
-                 anchor="w", justify="left", wraplength=PLUGINS_W - 60,
-                 ).pack(anchor="w", pady=(4, 0))
+        note_label(card, note, fg=color).pack(anchor="w", pady=(4, 0))
 
         row = tk.Frame(card, bg=PAGE_BG)
         row.pack(fill="x", pady=(6, 0))

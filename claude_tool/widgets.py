@@ -75,17 +75,81 @@ def section_title(parent, text):
     return box
 
 
-def note_label(parent, text, width, size=9, fg=None, bg=None):
-    """一段说明文字：按实际字宽折行，标点不顶行首。
+class FitLabel(tk.Label):
+    r"""一段按**当前实际宽度**变形的说明文字。两种摆法（`mode`）：
 
-    **不要再用 `wraplength=` 摆中文长句**。Tk 的 wraplength 是照英文写的，只在
-    空格处断行；一整句没有空格的中文，它会在第一个空格处提前断——设置窗「命令行」
-    那页的说明就被断成第一行只有"每个 agent"。
+      wrap  按字宽折行、标点不顶行首（`theme.wrap_text`）——中文长句用这个
+      mid   中间省略、两头都留（`theme.ellipsize_mid`）——路径用这个
+
+    **不要再用 `wraplength=`**，两条都踩过：
+
+      - 它是照英文写的，只在空格处断行。一整句没有空格的中文，它要么整段不折、
+        要么在第一个空格处提前断——设置窗「命令行」那页的说明就断成第一行只有
+        "每个 agent"。
+      - 它是建控件那一刻算死的。插件窗宽 420～560 可变，写死 500 放在 420 里就
+        被窗口右缘裁掉半行；路径还会断在 `...\clau` / `de_tool\plugins` 这种地方。
+
+    `width=None` 时跟着 master 的 `<Configure>` 重排；给了宽度就按那个宽度算死
+    （放在等宽容器里、或 master 还没量出宽度时用）。
     """
-    bg = PAGE_BG if bg is None else bg
-    return tk.Label(parent, text=theme.wrap_text(text, width, size),
-                    bg=bg, fg=MUTED if fg is None else fg, font=font(size),
-                    anchor="w", justify="left")
+
+    def __init__(self, parent, text, width=None, size=9, fg=None, bg=None,
+                 mode="wrap", gap=0, **kwargs):
+        bg = PAGE_BG if bg is None else bg
+        # bd/padx 归零：Label 默认 borderwidth=1、padx=1，`winfo_reqwidth` 会多出
+        # 4～6 像素——折行是按文字宽度算的，这点多出来的宽度正好把行顶出容器右缘。
+        kwargs.setdefault("bd", 0)
+        kwargs.setdefault("padx", 0)
+        tk.Label.__init__(self, parent, text="", bg=bg,
+                          fg=MUTED if fg is None else fg, font=font(size),
+                          anchor="w", justify="left", **kwargs)
+        self._raw = text
+        self._size = size
+        self._mode = mode
+        self._fixed = width
+        self._gap = gap
+        self._done = -1
+        if width is None:
+            parent.bind("<Configure>", self._reflow, add="+")
+            self._reflow()
+        else:
+            self._fit(width)
+
+    def set_text(self, text):
+        """换一段话（同一句说明跟着状态变时用），按当前宽度重排。"""
+        self._raw = text
+        self._done = -1
+        self._reflow()
+
+    def _reflow(self, event=None):
+        if not self.winfo_exists():
+            return
+        if self._fixed is not None:
+            self._fit(self._fixed)
+            return
+        width = event.width if event is not None else self.master.winfo_width()
+        self._fit(width)
+
+    def _fit(self, width):
+        # master 刚建出来时 winfo_width() 是 1，先按一个最小宽度排，等它摆出来
+        # 那次 <Configure> 再重算——窗口这时还没上屏，用户看不到中间态。
+        avail = max(80, int(width) - self._gap)
+        if avail == self._done:
+            return
+        self._done = avail
+        if self._mode == "mid":
+            text = ellipsize_mid(self._raw, avail, self._size)
+        else:
+            text = theme.wrap_text(self._raw, avail, self._size)
+        self.configure(text=text)
+
+
+def note_label(parent, text, width=None, size=9, fg=None, bg=None, **kwargs):
+    """说明文字（MUTED 色）。
+
+    `width=None` 跟着容器宽度重排，窗口变宽变窄都对得上；其余参数见 `FitLabel`。
+    """
+    return FitLabel(parent, text, width=width, size=size, fg=fg, bg=bg, **kwargs)
 
 
 class PillFlow(tk.Frame):
