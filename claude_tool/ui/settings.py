@@ -22,7 +22,15 @@ from claude_tool.agent import agent_path
 from claude_tool.config import save_config
 from claude_tool.host import EMBED_SUPPORTED, TRAY_SUPPORTED, open_url
 from claude_tool.theme import MUTED, OK, PAGE_BG, PANEL_BG, TEXT, WARN, font
-from claude_tool.widgets import PaletteCard, PillButton, ScrollArea, Tip, fit_window
+from claude_tool.widgets import (
+    PaletteCard,
+    PillButton,
+    PillFlow,
+    ScrollArea,
+    Tip,
+    fit_window,
+    note_label,
+)
 
 
 # 分页顺序就是这儿定的，_settings_rail 照着画。
@@ -224,10 +232,15 @@ class SettingsMixin:
             labels.add(label)
             pages.append((key, label))
         rail = self._settings_rail_area
+        # 分页按钮统一成一条宽：按最长那个标签量一次，六颗左边缘和右边缘都对齐。
+        # 原来是自然宽，六个按钮参差成一把梳子，扫视时先看到的是锯齿而不是页码。
+        widest = max((theme.measure(label, 10) for _key, label in pages),
+                     default=0) + 26
         for key, label in pages:
             button = PillButton(self._settings_rail, label,
                                 lambda n=key: self._settings_show_page(n),
-                                primary=(key == self._settings_page), bg=PAGE_BG)
+                                primary=(key == self._settings_page), bg=PAGE_BG,
+                                width=max(widest, 80))
             button.pack(fill="x", pady=(0, 6))
             button.bind("<FocusIn>", lambda e: rail.see(e.widget), add="+")
 
@@ -261,16 +274,22 @@ class SettingsMixin:
         self._render_model_agent_bar()
 
     def _render_model_agent_bar(self):
-        """重画那排按钮：当前那档用强调色（跟设置窗左边分页栏一个路数）。"""
+        """重画那排按钮：当前那档用强调色（跟设置窗左边分页栏一个路数）。
+
+        按钮交给 PillFlow：三档的名字长短差很多（"CodeBuddy Code 国际版" 最长），
+        640 宽下并排正好卡在边界上，第三颗会被右边裁掉半截。窄了就折行，不再裁字。
+        """
         for child in self._model_agent_bar.winfo_children():
             child.destroy()
         tk.Label(self._model_agent_bar, text="给哪个换", bg=PAGE_BG, fg=MUTED,
                  font=font(9)).pack(side="left", padx=(0, 8))
-        for agent_id in agents.ids():
-            PillButton(self._model_agent_bar, agents.get(agent_id).label,
-                       lambda a=agent_id: self._pick_model_agent(a),
-                       primary=(agent_id == self.model_agent), bg=PAGE_BG,
-                       ).pack(side="left", padx=(0, 6))
+        flow = PillFlow(
+            self._model_agent_bar,
+            [(agents.get(agent_id).label,
+              lambda a=agent_id: self._pick_model_agent(a),
+              agent_id == self.model_agent) for agent_id in agents.ids()],
+            bg=PAGE_BG)
+        flow.pack(side="left", fill="x", expand=True)
 
     def _pick_model_agent(self, agent_id):
         if agent_id == self.model_agent:
@@ -289,11 +308,10 @@ class SettingsMixin:
         """
         tk.Label(parent, text="命令行", bg=PAGE_BG, fg=TEXT,
                  font=font(13, True), anchor="w").pack(fill="x")
-        tk.Label(parent,
-                 text="每个 agent 都得先有自己的命令行，启动器才能替你开会话。"
-                      "「安装 / 修复」会走它自己的官方安装路线，跑完这页自己刷新。",
-                 bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w", justify="left",
-                 wraplength=SETTINGS_W - 200).pack(fill="x", pady=(2, 12))
+        note_label(parent,
+                   "每个 agent 都得先有自己的命令行，启动器才能替你开会话。"
+                   "「安装 / 修复」会走它自己的官方安装路线，跑完这页自己刷新。",
+                   SETTINGS_W - 200).pack(fill="x", pady=(4, 12))
 
         for agent_id in agents.ids():
             profile = agents.get(agent_id)
@@ -326,6 +344,14 @@ class SettingsMixin:
     # ── 工作区 ──
 
     def _settings_page_workspaces(self, parent):
+        # 跟「命令行」「外观」「关于」一样先给页标题：原来这页直接从「AI 托管」
+        # 那行开始，跟别的页比像少了一段头，扫视时不知道自己在看什么。
+        tk.Label(parent, text="工作区", bg=PAGE_BG, fg=TEXT,
+                 font=font(13, True), anchor="w").pack(fill="x")
+        note_label(parent,
+                   "列表里那些工作区从这儿冒出来：新建文件夹建在默认目录下，"
+                   "「重新扫描」也只扫这个目录。",
+                   SETTINGS_W - 200).pack(fill="x", pady=(4, 12))
         # AI 托管、默认工作区这两行原来长在主窗「工作区」标题底下（见
         # launcher._build_workspace_rows），整块搬过来。
         self._build_workspace_rows(parent)
@@ -335,11 +361,10 @@ class SettingsMixin:
                    bg=PAGE_BG).pack(side="left")
         PillButton(line, "重新扫描", self.rescan, bg=PAGE_BG,
                    ).pack(side="left", padx=(6, 0))
-        tk.Label(parent,
-                 text="某一本自己的事（改名、搬迁、移除）在右栏「管理」那一排，"
-                      "对着选中的那一本做。",
-                 bg=PAGE_BG, fg=MUTED, font=font(9), justify="left", anchor="w",
-                 wraplength=SETTINGS_W - 200).pack(fill="x")
+        note_label(parent,
+                   "某一本自己的事（改名、搬迁、移除）在右栏「管理」那一排，"
+                   "对着选中的那一本做。",
+                   SETTINGS_W - 200).pack(fill="x")
 
     # ── 外观 ──
 
@@ -352,12 +377,10 @@ class SettingsMixin:
         self._theme_choice = tk.Frame(parent, bg=PAGE_BG)
         self._theme_choice.pack(fill="x")
         self._render_theme_choice()
-        tk.Label(parent,
-                 text="浅色三套压着饱和度，白天长时间看不刺眼；深色三套把底色"
-                      "压深、文字提亮，强调色也各自调过。卡片左边那块示意"
-                      "就是这套配色的样子。",
-                 bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w", justify="left",
-                 wraplength=SETTINGS_W - 200).pack(fill="x", pady=(10, 0))
+        note_label(parent,
+                   "浅色三套压着饱和度，白天长时间看不刺眼；深色三套把底色压深、"
+                   "文字提亮，强调色也各自调过。卡片左边那块示意就是这套配色的样子。",
+                   SETTINGS_W - 200).pack(fill="x", pady=(10, 0))
 
     def _render_theme_choice(self):
         """重画那六张配色卡，当前那套描一圈强调色。
@@ -381,10 +404,16 @@ class SettingsMixin:
     # ── 行为开关 ──
 
     def _settings_page_switches(self, parent):
+        # 页标题跟别的页对齐（见「工作区」页那段说明）。
+        tk.Label(parent, text="行为开关", bg=PAGE_BG, fg=TEXT,
+                 font=font(13, True), anchor="w").pack(fill="x")
+        note_label(parent,
+                   "这几个只影响之后新开的会话；已经在跑的那些不会被动。",
+                   SETTINGS_W - 200).pack(fill="x", pady=(4, 12))
         # 名字还叫 switches：窗口下限和探针（_probe_size_state 量它的自然宽度、
         # _probe_footer_align 数里面那几个勾）都按这个名字找。
         self.switches = switches = tk.Frame(parent, bg=PAGE_BG)
-        switches.pack(fill="x", pady=(4, 0))
+        switches.pack(fill="x", pady=(0, 0))
 
         # 括号里写的是各自的真名：内嵌那条走的是 conhost（不是默认的 Windows
         # Terminal，字形回退差些），另一条挂的是 Claude Code 的 Stop hook。
@@ -430,16 +459,11 @@ class SettingsMixin:
         note = "Stop hook 是 claude 干完活停下来时触发的动作。"
         if EMBED_SUPPORTED:
             note = "conhost 是 Claude Code 自带的终端窗口；" + note
-        tk.Label(parent, text=note, bg=PAGE_BG, fg=MUTED, font=font(9),
-                 anchor="w", justify="left",
-                 wraplength=SETTINGS_W - 200).pack(fill="x", pady=(10, 0))
+        note_label(parent, note, SETTINGS_W - 200).pack(fill="x", pady=(10, 0))
         tail = "这几个勾记的是偏好，不会动已经在跑的那些会话。"
         if TRAY_SUPPORTED:
             tail += "收进托盘只是把窗口藏起来，会话照跑；真要退出走托盘右键菜单。"
-        tk.Label(parent, text=tail,
-                 bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w",
-                 justify="left", wraplength=SETTINGS_W - 200,
-                 ).pack(fill="x", pady=(6, 0))
+        note_label(parent, tail, SETTINGS_W - 200).pack(fill="x", pady=(6, 0))
 
     def _on_close_to_tray_toggle(self):
         self.config_data["close_to_tray"] = self.close_to_tray_var.get()
@@ -471,9 +495,12 @@ class SettingsMixin:
                            primary=True, bg=PAGE_BG)
         check.pack(side="left", padx=(6, 0))
         Tip(check, "现在就去官网问一次有没有新版")
-        # 地址原样摆出来：想手抄、想发给别人都用得上，比只留一颗按钮实在。
-        tk.Label(row, text=versions.SITE, bg=PAGE_BG, fg=MUTED, font=font(9),
-                 anchor="w").pack(side="left", padx=(10, 0))
+        # 地址换成独占一行：跟两颗按钮挤在同一行时，640 宽下它被裁成
+        # "https://brainleech198.github.io/clau"，后半截没了（想手抄的人反而抄不到
+        # 全的）。单独一行给它整幅宽度，还放不下就折行。
+        tk.Label(parent, text=versions.SITE, bg=PAGE_BG, fg=MUTED, font=font(9),
+                 anchor="w", justify="left",
+                 wraplength=SETTINGS_W - 200).pack(fill="x", pady=(8, 0))
 
         # 查的结果落在这一行上（update._say_self_check 往这儿写）。只看主窗底栏
         # 那条反馈是不够的——设置窗是独立的 Toplevel，常常正盖在主窗上面。
@@ -481,12 +508,10 @@ class SettingsMixin:
                  fg=TEXT, font=font(9), anchor="w", justify="left",
                  wraplength=SETTINGS_W - 200).pack(fill="x", pady=(14, 0))
 
-        tk.Label(parent,
-                 text="启动器每次开都会自己去官网看一眼，落后了才在顶栏提一句；"
-                      "这颗按钮只是「我现在就想问一次」。",
-                 bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w",
-                 justify="left", wraplength=SETTINGS_W - 200,
-                 ).pack(fill="x", pady=(10, 0))
+        note_label(parent,
+                   "启动器每次开都会自己去官网看一眼，落后了才在顶栏提一句；"
+                   "这颗按钮只是「我现在就想问一次」。",
+                   SETTINGS_W - 200).pack(fill="x", pady=(10, 0))
 
     def _open_launcher_site(self):
         try:

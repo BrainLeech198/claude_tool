@@ -45,6 +45,9 @@ DETAIL_MIN_WIDTH = 620
 # 这里只有标题和时间两行，不需要那么厚；6 条正好填满默认窗口那块空白。
 SESSION_ROWS = 6
 SESSION_ROW_H = 46
+# 每行 pack 时上下各留的间距（见 _render_sessions 的 pady=3）。算"一屏摆几条"
+# 必须带上它：行高 46 的单行，实际占的是 52。
+SESSION_ROW_GAP = 6
 
 
 def _unbound_model_label(agent_id):
@@ -213,7 +216,12 @@ class DetailMixin:
         self._sessions = []
         self._session_agent = None
         # 窗口矮的时候列表得跟着收，不能把标签栏顶出可视范围。
-        parent.bind("<Configure>", self._fit_sessions, add="+")
+        #
+        # 盯的是**会话页自己**，不是右栏：右栏的 <Configure> 先到，那一刻会话页
+        # 还没重排，读到的高度还是旧的——按旧值算出来的行数，缩完就变成了"列表
+        # 露出半截、又没有滚动条"。等会话页自己收到 <Configure> 时，它的高度
+        # 才是最终的。
+        self.sessions_tab.bind("<Configure>", self._fit_sessions, add="+")
 
         # 插件页：标题由标签栏负责，这里只留插件自己画的面板。
         self.detail_plugin_area = tk.Frame(self.plugins_tab, bg=PAGE_BG)
@@ -380,10 +388,15 @@ class DetailMixin:
         self._fit_sessions()
 
     def _fit_sessions(self, _event=None):
-        """列表高度跟着右栏剩下的空间走。
+        """列表高度跟着右栏剩下的空间走，按**整行**取。
 
         默认窗口下 6 条摆得下；窗口缩到下限（660 高）时只剩一两行的位置，这时
         让列表自己出滚动条，而不是把插件区顶出去。
+
+        高度必须按"行高 + 行间距"这个步长算：每行 pack 时有 pady=3，六行实际
+        占 6*(46+6)=312，不是 6*46=276。按 276 给画布，第六条就只露半截——默认
+        窗口下一直是这样（用户看到的就是列表底边裁掉半行、下面直接接「查看全部」）。
+        现在取整到完整行，宁可少露一条，也不露半条。
         """
         if not hasattr(self, "session_area"):
             return
@@ -391,7 +404,9 @@ class DetailMixin:
             return
         # session_area 现在挂在会话页里，y 是相对页面的——拿页面的高度算剩余空间。
         room = self.sessions_tab.winfo_height() - self.session_area.winfo_y() - 8
-        want = max(SESSION_ROW_H, min(SESSION_ROWS * SESSION_ROW_H, room))
+        step = SESSION_ROW_H + SESSION_ROW_GAP
+        rows = max(1, min(SESSION_ROWS, room // step))
+        want = rows * step
         if abs(want - self.session_area.max_height) > 4:
             self.session_area.max_height = want
             self.session_area.fit()

@@ -59,6 +59,7 @@ from claude_tool.geometry import fit_rect
 from claude_tool.startup import LAUNCHER_TITLE, reset_window_requested
 from claude_tool.widgets import (
     PillButton,
+    PillFlow,
     ScrollArea,
     Tip,
     frame_insets,
@@ -813,8 +814,17 @@ class Launcher(NavMixin, DetailMixin, SettingsMixin, UpdateMixin, ModelsMixin,
         head = tk.Frame(parent, bg=PAGE_BG)
         head.pack(fill="x", pady=(16, 6))
         section_title(head, title).pack(side="left")
-        for text, command in reversed(actions):
-            PillButton(head, text, command, bg=PAGE_BG).pack(side="right", padx=(6, 0))
+        # 动作按钮**另起一行**，占满整幅宽度，靠右排。
+        #
+        # 原来跟标题挤在同一行、pack(side="right")：设置窗能拖到 580 宽，六个按钮
+        # 加标题在那个宽度下放不下，最右那颗直接顶出窗口；640 宽下也只剩 430 给
+        # 按钮（标题吃掉 24），六颗要 446，于是「刷新」单独折到第二行、跟标题同一
+        # 水平线，看着像标题右边挂了个孤立按钮。给它整幅宽度，一行就放得下。
+        if actions:
+            flow = PillFlow(parent, [(text, command, False)
+                                     for text, command in actions],
+                            bg=PAGE_BG, row_gap=4, align="e")
+            flow.pack(fill="x", pady=(0, 6))
         # 标题和筛选框中间那一条。搜索框得跟在标题后面、列表前面，不然 pack 顺序
         # 会把列表挤到它上面去，所以这一条也得赶在搜索框之前 pack。
         if top is not None:
@@ -868,9 +878,22 @@ class Launcher(NavMixin, DetailMixin, SettingsMixin, UpdateMixin, ModelsMixin,
         PillButton(base, "更改目录", lambda: self.pick_workplace(self), bg=PAGE_BG,
                    ).pack(side="right", padx=(6, 0))
         self.workplace_var = tk.StringVar(value=self.config_data["workplace"])
-        tk.Label(base, textvariable=self.workplace_var, bg=PAGE_BG, fg=TEXT,
-                 font=font(9), anchor="w").pack(side="left", padx=(8, 8),
-                                                fill="x", expand=True)
+        # 路径这条得自己收窄：pack 的 fill="x" 只保证"分到多少宽"，长了 Tk 不会
+        # 自己截——0.5 实测 640 宽下被硬切成 "D:\File\idea\ai\claude_tool\temp"，
+        # 连省略号都没有，看的人不知道后面还有没有。按实际宽度量着截，末尾补「…」。
+        path_label = tk.Label(base, text=self.config_data["workplace"],
+                              bg=PAGE_BG, fg=TEXT, font=font(9), anchor="w")
+        path_label.pack(side="left", padx=(8, 8), fill="x", expand=True)
+        self._workplace_label = path_label
+
+        def _fit_path(_event=None, label=path_label):
+            width = label.winfo_width() - 2
+            text = self.workplace_var.get()
+            label.configure(text=theme.ellipsize(text, width, 9)
+                            if width > 20 else text)
+
+        path_label.bind("<Configure>", _fit_path)
+        self.workplace_var.trace_add("write", lambda *_: _fit_path())
 
     def _on_wheel(self, event):
         widget = self.winfo_containing(event.x_root, event.y_root)

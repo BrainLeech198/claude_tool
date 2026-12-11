@@ -449,3 +449,43 @@ def ellipsize(text, max_width, size=11, bold=False):
     while text and measure(text + "…", size, bold) > max_width:
         text = text[:-1]
     return text + "…"
+
+
+# 中文行首禁排的标点。Tk 自己的 wraplength 是照着英文写的——只在空格处断行，
+# 一整句没有空格的中文它要么整段不折、要么在空格处提前断（设置页那些说明文字
+# 就是这么断成"每个 agent"半行的）。这个表给 wrap_text 收尾用：贪心断完之后，
+# 把跑到行首的标点挪回上一行末尾。
+NO_LINE_START = "，。、；：！？）】」』》〉”’,.;:!?)]}%…"
+
+
+def wrap_text(text, max_width, size=11, bold=False):
+    """按实际字宽折行，返回带 \\n 的文本。
+
+    给说明文字用：中文没有空格，交给 Tk 的 wraplength 会断出很短的半行（实测
+    "每个 agent 都得先有自己的命令行…" 被断成第一行只有"每个 agent"）。这里
+    逐字量宽累加，断在放不下的那个字之前；断完再把行首标点挪回上一行——中文
+    排版不该让逗号句号顶在行头。max_width 太小（首帧宽度没算出来）就原样返回。
+    """
+    text = str(text or "")
+    if max_width <= 0 or not text:
+        return text
+    lines = []
+    line = ""
+    for char in text:
+        if char == "\n":
+            lines.append(line)
+            line = ""
+            continue
+        if line and measure(line + char, size, bold) > max_width:
+            lines.append(line)
+            line = char
+        else:
+            line += char
+    lines.append(line)
+    for index in range(1, len(lines)):
+        # 行首是禁止行首的标点：接到上一行末尾。宁可那一行略宽一两个字，
+        # 也别让「、」单独起头——这是中文排版的基本规矩。
+        while lines[index] and lines[index][0] in NO_LINE_START:
+            lines[index - 1] += lines[index][0]
+            lines[index] = lines[index][1:]
+    return "\n".join(lines)

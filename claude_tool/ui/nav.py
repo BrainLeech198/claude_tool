@@ -12,7 +12,7 @@
 import tkinter as tk
 
 from claude_tool.config import save_config
-from claude_tool.theme import MUTED, PAGE_BG, TEXT, font
+from claude_tool.theme import MUTED, PAGE_BG, TEXT, font, wrap_text
 from claude_tool.widgets import PillButton, Row, ScrollArea, make_entry, section_title
 
 
@@ -147,12 +147,13 @@ class NavMixin:
         """列表空着/筛不出来时左栏那块引导语。"""
         for child in self.nav_area.inner.winfo_children():
             child.destroy()
-        tk.Label(self.nav_area.inner, text=title, bg=PAGE_BG, fg=TEXT,
-                 font=font(10, True), justify="left", anchor="w",
-                 wraplength=NAV_WIDTH - 40,
-                 ).pack(anchor="w", padx=6, pady=(12, 3))
-        tk.Label(self.nav_area.inner, text=body, bg=PAGE_BG, fg=MUTED,
-                 font=font(9), justify="left", anchor="w",
-                 wraplength=NAV_WIDTH - 40,
-                 ).pack(anchor="w", padx=6, pady=(0, 9))
+        # 用 wrap_text 而不是 wraplength：240 宽里那句"没有匹配「xxx」的工作区。
+        # 换个词试试，或者把筛选框清空。"用 Tk 自带折行会在第一个空格处断，
+        # 断出一行只有半句的样子（见 theme.wrap_text 的说明）。
+        tk.Label(self.nav_area.inner, text=wrap_text(title, NAV_WIDTH - 40, 10, True),
+                 bg=PAGE_BG, fg=TEXT, font=font(10, True), justify="left",
+                 anchor="w").pack(anchor="w", padx=6, pady=(12, 3))
+        tk.Label(self.nav_area.inner, text=wrap_text(body, NAV_WIDTH - 40, 9),
+                 bg=PAGE_BG, fg=MUTED, font=font(9), justify="left",
+                 anchor="w").pack(anchor="w", padx=6, pady=(0, 9))
         self.nav_area.fit()

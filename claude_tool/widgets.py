@@ -74,6 +74,93 @@ def section_title(parent, text):
     return box
 
 
+def note_label(parent, text, width, size=9, fg=None, bg=None):
+    """一段说明文字：按实际字宽折行，标点不顶行首。
+
+    **不要再用 `wraplength=` 摆中文长句**。Tk 的 wraplength 是照英文写的，只在
+    空格处断行；一整句没有空格的中文，它会在第一个空格处提前断——设置窗「命令行」
+    那页的说明就被断成第一行只有"每个 agent"。
+    """
+    bg = PAGE_BG if bg is None else bg
+    return tk.Label(parent, text=theme.wrap_text(text, width, size),
+                    bg=bg, fg=MUTED if fg is None else fg, font=font(size),
+                    anchor="w", justify="left")
+
+
+class PillFlow(tk.Frame):
+    """一排胶囊按钮，放不下就折行。
+
+    设置窗的宽度是可变的（580 到整块屏），固定一行排按钮在窄宽下右边会被窗口
+    裁掉——0.6 实测「给哪个换」那排第三颗只剩 "CodeBudd"。这里按当前可用宽度
+    分组重排，窗口一变宽一窄就跟着换行。
+
+    用法跟一排按钮一样：entries 是 [(文字, 回调, 是否主按钮), ...]，顺序就是
+    从左到右的视觉顺序。align="e" 让整组靠右（设置页那排动作要贴着右侧）。
+
+    **换行时按钮是重建的，不是搬父容器**：Tk 的 `pack -in` 允许把控件交给一个
+    兄弟窗口布局，但它自己的 Tk 父窗口还是这个 Frame——winfo_ismapped 报 1、
+    坐标也算得出来，屏幕上却一片空白（0.6 真踩了：六个动作按钮全消失，控件树
+    一切正常）。销毁重建最稳，代价是换行那一瞬间丢 hover/焦点，这些按钮都是
+    低频操作，不值当为它绕更复杂的路。
+    """
+
+    def __init__(self, parent, entries, bg=None, gap=6, row_gap=4, align="w"):
+        super().__init__(parent, bg=PAGE_BG if bg is None else bg)
+        self._gap, self._row_gap, self._align = gap, row_gap, align
+        self._bg = bg
+        self._entries = [(text, command, primary)
+                         for text, command, primary in entries]
+        self._buttons = []
+        self._rows = []
+        # 先把所有按钮按一行建出来：首帧宽度还没算出来（winfo_width 是 1），
+        # 不能等 <Configure> 才建——那样在布局算出宽度之前，PillFlow 里是空的，
+        # 任何"这时候找按钮"的代码都会拿到 None（探针就当场卒在这儿）。
+        self._signature = (tuple(range(len(self._entries))),)
+        self._build_group(range(len(self._entries)))
+        self.bind("<Configure>", lambda e: self._reflow(e.width))
+
+    def _build_group(self, indexes):
+        bg = PAGE_BG if self._bg is None else self._bg
+        row = tk.Frame(self, bg=bg)
+        row.pack(anchor=self._align, pady=(0, self._row_gap))
+        for order, index in enumerate(indexes):
+            text, command, primary = self._entries[index]
+            button = PillButton(row, text, command, primary=primary, bg=self._bg)
+            button.pack(side="left", padx=(0 if order == 0 else self._gap, 0))
+            self._buttons.append(button)
+        self._rows.append(row)
+
+    def _width_of(self, index):
+        """第 index 颗要多宽。跟 PillButton.__init__ 里那个算法保持一致——
+        主按钮在 10 号字下是加粗的，量出来的宽度不一样。"""
+        text, _command, primary = self._entries[index]
+        return measure(text, 10, primary) + 26
+
+    def _reflow(self, width):
+        if width <= 1 or not self._entries:
+            return
+        groups = [[]]
+        used = 0
+        for index in range(len(self._entries)):
+            want = self._width_of(index)
+            extra = want if not groups[-1] else self._gap + want
+            if groups[-1] and used + extra > width:
+                groups.append([index])
+                used = want
+            else:
+                groups[-1].append(index)
+                used += extra
+        signature = tuple(tuple(group) for group in groups)
+        if signature == self._signature:
+            return
+        self._signature = signature
+        for row in self._rows:
+            row.destroy()
+        self._rows, self._buttons = [], []
+        for group in groups:
+            self._build_group(group)
+
+
 class PillButton(tk.Canvas):
     """圆角胶囊按钮。可以置灰：画成灰底灰字、不吃悬停、点了也不回调。
 
