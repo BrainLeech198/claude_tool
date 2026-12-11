@@ -512,13 +512,72 @@ def _wrap_units(text):
         yield unit
 
 
+def _fix_punct(lines, start=1):
+    """把跑到行首的禁排标点接回上一行末尾。
+
+    宁可那一行略宽一两个字，也别让「、」单独起头——这是中文排版的基本规矩。
+    `start` 只重排末尾几行时从哪儿开始查。
+    """
+    for index in range(start, len(lines)):
+        while lines[index] and lines[index][0] in NO_LINE_START:
+            lead = lines[index][0]
+            # 西文的点号常常是**词的开头**（.gitignore / .env / ../x）：挪回上一行
+            # 等于把词劈成两半（实测断成「加进 .」+「gitignore」）。只有后面不跟
+            # 字母数字时才当它是标点。
+            if lead.isascii() and len(lines[index]) > 1 and \
+                    lines[index][1].isascii() and \
+                    (lines[index][1].isalnum() or lines[index][1] in _GLUED):
+                break
+            lines[index - 1] += lead
+            lines[index] = lines[index][1:]
+    return lines
+
+
+def _balance_tail(lines, max_width, size, bold):
+    """末行太短就从上一行匀几个单位过来——中文排版说的"孤行"。
+
+    一段话折成两行、末行只剩「就行。」，读着像漏了一句，整段也一边沉一边飘。
+    从上一行末尾整单位往末行搬（汉字搬一个字、西文搬一个词，绝不劈词），搬够
+    两成宽就停；上一行只剩一个单位时也停——宁可末行短，不能把上一行抽空。
+
+    为什么要按比例而不是按字数：字号跟着 DPI 变（120 DPI 下 9 号字一个汉字
+    15 像素，96 DPI 下 12），写死"少于三字"在两台机器上不是一个意思。
+    """
+    if len(lines) < 2:
+        return lines
+    target = max_width * 0.22
+    if measure(lines[-1], size, bold) >= target:
+        return lines
+    head = list(_wrap_units(lines[-2]))
+    tail = list(_wrap_units(lines[-1]))
+    before = len(tail)
+    while head:
+        if not head[-1].strip():          # 行尾空格不搬，搬过去也只是个前导空格
+            head.pop()
+            continue
+        if len(head) < 2:
+            break                          # 上一行只剩一个单位，抽空它不值当
+        candidate = (head[-1] + "".join(tail)).lstrip()
+        if measure(candidate, size, bold) > max_width:
+            break
+        tail.insert(0, head.pop())
+        if measure("".join(tail).lstrip(), size, bold) >= target:
+            break
+    if len(tail) == before:
+        return lines
+    lines[-2] = "".join(head).rstrip()
+    lines[-1] = "".join(tail).lstrip()
+    return lines
+
+
 def wrap_text(text, max_width, size=11, bold=False):
     """按实际字宽折行，返回带 \\n 的文本。
 
     给说明文字用：中文没有空格，交给 Tk 的 wraplength 会断出很短的半行（实测
     "每个 agent 都得先有自己的命令行…" 被断成第一行只有"每个 agent"）。这里
     逐单位量宽累加，断在放不下的那个之前；断完再把行首标点挪回上一行——中文
-    排版不该让逗号句号顶在行头。单词、路径这类西文整体不拆。
+    排版不该让逗号句号顶在行头。单词、路径这类西文整体不拆。收尾再匀一次
+    末行，免得最后一行只剩一两个字。
 
     max_width 太小（首帧宽度没算出来）就原样返回。
     """
@@ -552,10 +611,8 @@ def wrap_text(text, max_width, size=11, bold=False):
             else:
                 line += char
     lines.append(line)
-    for index in range(1, len(lines)):
-        # 行首是禁止行首的标点：接到上一行末尾。宁可那一行略宽一两个字，
-        # 也别让「、」单独起头——这是中文排版的基本规矩。
-        while lines[index] and lines[index][0] in NO_LINE_START:
-            lines[index - 1] += lines[index][0]
-            lines[index] = lines[index][1:]
+    _fix_punct(lines)
+    lines = _balance_tail(lines, max_width, size, bold)
+    # 匀完末行有可能把标点搬到行首（搬过来的那个单位正好以标点开头）。
+    _fix_punct(lines, start=max(1, len(lines) - 2))
     return "\n".join(lines)

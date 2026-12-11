@@ -91,35 +91,73 @@ class FitLabel(tk.Label):
 
     `width=None` 时跟着 master 的 `<Configure>` 重排；给了宽度就按那个宽度算死
     （放在等宽容器里、或 master 还没量出宽度时用）。
+
+    传了 `textvariable` 就走变量：控件**不把 textvariable 交给 Tk**，自己盯着变量
+    重排——交给 Tk 的话它会把原文原样塞进去，wraplength 那套毛病又回来了。
     """
 
-    def __init__(self, parent, text, width=None, size=9, fg=None, bg=None,
-                 mode="wrap", gap=0, **kwargs):
+    def __init__(self, parent, text="", width=None, size=9, fg=None, bg=None,
+                 mode="wrap", gap=0, textvariable=None, bold=False, **kwargs):
         bg = PAGE_BG if bg is None else bg
         # bd/padx 归零：Label 默认 borderwidth=1、padx=1，`winfo_reqwidth` 会多出
         # 4～6 像素——折行是按文字宽度算的，这点多出来的宽度正好把行顶出容器右缘。
         kwargs.setdefault("bd", 0)
         kwargs.setdefault("padx", 0)
+        self._var = textvariable
+        raw = textvariable.get() if textvariable is not None else text
         tk.Label.__init__(self, parent, text="", bg=bg,
-                          fg=MUTED if fg is None else fg, font=font(size),
+                          fg=MUTED if fg is None else fg, font=font(size, bold),
                           anchor="w", justify="left", **kwargs)
-        self._raw = text
+        self._raw = raw
         self._size = size
+        self._bold = bold
         self._mode = mode
         self._fixed = width
         self._gap = gap
         self._done = -1
+        if textvariable is not None:
+            textvariable.trace_add("write", self._var_changed)
         if width is None:
             parent.bind("<Configure>", self._reflow, add="+")
             self._reflow()
         else:
             self._fit(width)
 
+    def _var_changed(self, *_args):
+        if not self.winfo_exists():
+            return
+        self._raw = self._var.get()
+        self._done = -1
+        self._reflow()
+
     def set_text(self, text):
         """换一段话（同一句说明跟着状态变时用），按当前宽度重排。"""
         self._raw = text
         self._done = -1
         self._reflow()
+
+    def configure(self, cnf=None, **kwargs):
+        """`text=` 走重排这条路，其余照旧（`fg=` 这类跟着状态变的直接透传）。
+
+        两种写法都要认：`configure(fg=...)` 和 `configure({...})`——`theme.recolor_tree`
+        换配色时用的是后一种，只收关键字参数会在换主题那一刻炸掉。
+
+        那几个对话框里同一句说明是跟着下拉走的（`hint.configure(text=...)`），走
+        这条就不用把调用点逐个改成 `set_text`。
+        """
+        if isinstance(cnf, dict):
+            kwargs = dict(cnf, **kwargs)
+            cnf = None
+        text = kwargs.pop("text", None)
+        if cnf is None:
+            result = tk.Label.configure(self, **kwargs)
+        else:
+            result = tk.Label.configure(self, cnf, **kwargs)
+        if text is not None:
+            self.set_text(text)
+        return result
+
+    config = configure
 
     def _reflow(self, event=None):
         if not self.winfo_exists():
@@ -138,16 +176,19 @@ class FitLabel(tk.Label):
             return
         self._done = avail
         if self._mode == "mid":
-            text = ellipsize_mid(self._raw, avail, self._size)
+            text = ellipsize_mid(self._raw, avail, self._size, self._bold)
         else:
-            text = theme.wrap_text(self._raw, avail, self._size)
-        self.configure(text=text)
+            text = theme.wrap_text(self._raw, avail, self._size, self._bold)
+        # 直接落到 tk.Label 上：走自己的 configure 会把 text 当"新原文"再排一遍，
+        # 排出来又调 _fit，绕成死循环。
+        tk.Label.configure(self, text=text)
 
 
-def note_label(parent, text, width=None, size=9, fg=None, bg=None, **kwargs):
+def note_label(parent, text="", width=None, size=9, fg=None, bg=None, **kwargs):
     """说明文字（MUTED 色）。
 
-    `width=None` 跟着容器宽度重排，窗口变宽变窄都对得上；其余参数见 `FitLabel`。
+    `width=None` 跟着容器宽度重排，窗口变宽变窄都对得上；`textvariable=` 也行
+    （跟着变量改就重排）。其余参数见 `FitLabel`。
     """
     return FitLabel(parent, text, width=width, size=size, fg=fg, bg=bg, **kwargs)
 

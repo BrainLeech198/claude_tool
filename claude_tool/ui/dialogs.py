@@ -85,6 +85,7 @@ from claude_tool.widgets import (
     make_combo,
     make_entry,
     make_form,
+    note_label,
 )
 
 
@@ -367,9 +368,8 @@ class LauncherDialogs:
                                      width=40, font=font(11),
                                      values=[values["model"]] if values["model"] else [])
                 entry.pack(fill="x")
-                status_label[0] = tk.Label(
-                    holder, textvariable=list_var, bg=PAGE_BG, fg=MUTED,
-                    font=font(9), anchor="w", justify="left", wraplength=500)
+                status_label[0] = note_label(
+                    holder, textvariable=list_var, fg=MUTED)
                 status_label[0].pack(fill="x", pady=(3, 0))
                 refresh_btn = PillButton(body, "刷新列表", run_fetch, bg=PAGE_BG)
                 refresh_btn.grid(row=row, column=2, sticky="w", padx=(8, 0), pady=4)
@@ -397,11 +397,10 @@ class LauncherDialogs:
         if values["base_url"].strip() and values["token"].strip():
             schedule_fetch()
 
-        # wraplength 给到 700：这幅对话框是被第 1 列那四个输入框撑到 796 宽的，说明
-        # 文字按 470 折会提前一行——初句量出来 494，末尾那个「key。」被甩到第二行。
-        tk.Label(body, textvariable=hint_var, bg=PAGE_BG, fg=MUTED, font=font(9),
-                 justify="left", anchor="w", wraplength=700,
-                 ).grid(row=row, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        # 说明那行按 700 折：这幅对话框被第 1 列那几个输入框撑到 930 宽，整行摆到
+        # 900 上读起来太长、眼睛要来回扫；700 是"一行能读顺"的上限。
+        note_label(body, textvariable=hint_var, width=700,
+                   ).grid(row=row, column=0, columnspan=3, sticky="w", pady=(6, 0))
         row += 1
 
         # 改一个当前没在用的预设时，默认不去动正在生效的 settings.json。
@@ -416,14 +415,14 @@ class LauncherDialogs:
         row += 1
 
         note = "改名会一并重命名那份配置文件；" if is_edit else "会存成一份配置文件；"
-        # 这一行带着预设目录，用户把家目录搬到深路径下时能长到上千像素，不折行
-        # 会把整扇对话框撑出屏幕。
-        tk.Label(body, text=note + "就在 {} 里，"
-                                  "以后想手改也行。".format(
-                                      agents.get(self.model_agent).preset_dir),
-                 bg=PAGE_BG, fg=MUTED, font=font(9), justify="left", anchor="w",
-                 wraplength=640,
-                 ).grid(row=row, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        # 预设目录单独一行、中间省略：家目录搬到深路径下时这条能长到上千像素，混
+        # 在一句话里折，路径会被硬断在 claude_set / tings 这种地方。
+        note_label(body, note + "就在这个目录里，以后想手改也行：", width=640,
+                   ).grid(row=row, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        row += 1
+        note_label(body, agents.get(self.model_agent).preset_dir, width=640,
+                   fg=TEXT, mode="mid",
+                   ).grid(row=row, column=0, columnspan=3, sticky="w")
 
         save = lambda: self._save_model(
             dialog, entries, apply_now, edit, seed_path, protocol_var)
@@ -453,9 +452,8 @@ class LauncherDialogs:
         else:
             state = "现在是内置那 {} 家，还没更新过。".format(len(rows_now))
         body.columnconfigure(1, weight=1)
-        tk.Label(body, text=state, bg=PAGE_BG, fg=MUTED, font=font(9),
-                 anchor="w", justify="left", wraplength=520,
-                 ).grid(row=0, column=0, columnspan=3, sticky="w")
+        note_label(body, state, width=520,
+                   ).grid(row=0, column=0, columnspan=3, sticky="w")
 
         # 用哪个模型来查：默认当前生效那个。一个能用的都没有时 AI 那条路走不通，
         # 但社区清单那条不用模型，照样能点——所以只灰一边，不整块禁用。
@@ -471,7 +469,8 @@ class LauncherDialogs:
         picker.grid(row=1, column=0, columnspan=3, sticky="w", pady=(12, 0))
         tk.Label(picker, text="用哪个模型来查", bg=PAGE_BG, fg=TEXT,
                  font=font(10)).pack(side="left")
-        query_var = tk.StringVar(value=usable[0] if usable else "")
+        query_var = tk.StringVar(value=usable[0] if usable else
+                                 "（还没有能用的模型）")
         combo = make_combo(picker, usable or ["（还没有能用的模型）"],
                            textvariable=query_var)
         combo.pack(side="left", padx=(8, 0))
@@ -489,13 +488,15 @@ class LauncherDialogs:
 
         note = tk.StringVar(value="查回来的会摆在下面，你勾要留下的那几家——"
                                   "没勾的不会写进去。")
-        tk.Label(body, textvariable=note, bg=PAGE_BG, fg=TEXT, font=font(9),
-                 anchor="w", justify="left", wraplength=640,
-                 ).grid(row=3, column=0, columnspan=3, sticky="w", pady=(10, 0))
+        note_label(body, textvariable=note, width=640, fg=TEXT,
+                   ).grid(row=3, column=0, columnspan=3, sticky="w", pady=(10, 0))
 
         area = ScrollArea(body, 260, bg=PAGE_BG)
         area.grid(row=4, column=0, columnspan=3, sticky="ew")
         review = area.inner
+        # 一块空白的框子不说明任何事：先摆一句"还没查"，第一次 show() 会把它清掉。
+        note_label(review, "还没查。点上面「用 AI 查最新」或者「拉社区清单」，"
+                           "查回来的会摆在这一块里，勾完再按「写入」。").pack(anchor="w")
 
         box = queue.Queue()
         running = [False]
@@ -557,10 +558,10 @@ class LauncherDialogs:
                          bg=PAGE_BG, fg=TEXT, font=font(10), anchor="w",
                          ).pack(anchor="w")
                 suffix = "  ·  经本地网关" if item.protocol == "openai-responses" else ""
-                tk.Label(cell, text="{}  ·  {}{}".format(
-                    item.base_url, item.model, suffix),
-                         bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w",
-                         ).pack(anchor="w")
+                # 地址能长到几百像素（带 /anthropic 那种反代地址尤其），跟着格子宽度
+                # 走就不会顶到勾选框或右缘外面。
+                note_label(cell, "{}  ·  {}{}".format(
+                    item.base_url, item.model, suffix)).pack(anchor="w")
             area.fit()
             write_button.set_enabled(bool(shown))
 
@@ -799,10 +800,9 @@ class LauncherDialogs:
         tk.Label(body, text="从 Claude Code 正在用的配置里读到的：", bg=PAGE_BG,
                  fg=MUTED, font=font(9), anchor="w",
                  ).grid(row=0, column=0, columnspan=2, sticky="w")
-        tk.Label(body, text="{}  ·  {}".format(host_of(base), model), bg=PAGE_BG,
-                 fg=TEXT, font=font(10), anchor="w", justify="left",
-                 wraplength=430).grid(row=1, column=0, columnspan=2, sticky="w",
-                                      pady=(2, 14))
+        note_label(body, "{}  ·  {}".format(host_of(base), model), width=430,
+                   fg=TEXT, size=10,
+                   ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(2, 14))
 
         tk.Label(body, text="预设名称", bg=PAGE_BG, fg=MUTED, font=font(10),
                  anchor="w").grid(row=2, column=0, sticky="w", pady=4)
@@ -812,9 +812,8 @@ class LauncherDialogs:
         body.columnconfigure(1, weight=1)
 
         hint = tk.StringVar(value="以后在列表里就认这个名字。")
-        tk.Label(body, textvariable=hint, bg=PAGE_BG, fg=MUTED, font=font(9),
-                 justify="left", anchor="w", wraplength=440,
-                 ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        note_label(body, textvariable=hint, width=440,
+                   ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
         def save():
             name = name_var.get().strip()
@@ -931,27 +930,26 @@ class LauncherDialogs:
         dialog.grab_set()
         body = make_form(dialog, "这个工作区用哪个模型")
 
-        tk.Label(body, text="「{}」现在是 {}。".format(item["name"], profile.label),
-                 bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w", justify="left",
-                 wraplength=430).grid(row=0, column=0, columnspan=2, sticky="w")
+        note_label(body, "「{}」现在是 {}。".format(item["name"], profile.label),
+                   width=430,
+                   ).grid(row=0, column=0, columnspan=2, sticky="w")
 
         combo = make_combo(body, options)
         combo.current(options.index(current) if current in presets else 0)
         combo.grid(row=1, column=0, columnspan=2, sticky="w", pady=(12, 0))
 
         if not presets:
-            tk.Label(body, text="这一档还没有模型预设。先到设置窗「模型」页添加一个。",
-                     bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w", justify="left",
-                     wraplength=430).grid(row=2, column=0, columnspan=2, sticky="w",
-                                          pady=(8, 0))
+            note_label(body, "这一档还没有模型预设。先到设置窗「模型」页添加一个。",
+                       width=430,
+                       ).grid(row=2, column=0, columnspan=2, sticky="w",
+                              pady=(8, 0))
         elif current and current not in presets:
-            tk.Label(body, text="原来绑的「{}」找不到了，这次按不绑定算。".format(current),
-                     bg=PAGE_BG, fg=WARN, font=font(9), anchor="w", justify="left",
-                     wraplength=430).grid(row=2, column=0, columnspan=2, sticky="w",
-                                          pady=(8, 0))
+            note_label(body, "原来绑的「{}」找不到了，这次按不绑定算。".format(current),
+                       width=430, fg=WARN,
+                       ).grid(row=2, column=0, columnspan=2, sticky="w",
+                              pady=(8, 0))
 
-        hint = tk.Label(body, bg=PAGE_BG, fg=MUTED, font=font(9), justify="left",
-                        anchor="w", wraplength=470)
+        hint = note_label(body, width=470)
         hint.grid(row=3, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
         def show(_event=None):
@@ -1012,15 +1010,14 @@ class LauncherDialogs:
         dialog.grab_set()
         body = make_form(dialog, item["name"])
 
-        tk.Label(body, text=path, bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w",
-                 justify="left", wraplength=430).grid(row=0, column=0, columnspan=2,
-                                                      sticky="w")
+        # 路径中间省略：末段目录名才认得出是哪一本，按开头截断三条长得一样。
+        note_label(body, path, width=430, mode="mid",
+                   ).grid(row=0, column=0, columnspan=2, sticky="w")
         if target is not None:
             # 让用户确认点的是哪一条——列表里标题可能被截过，这里给全的。
-            tk.Label(body, text="接着：" + target["title"], bg=PAGE_BG, fg=TEXT,
-                     font=font(10, True), justify="left", anchor="w",
-                     wraplength=430,
-                     ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(8, 0))
+            note_label(body, "接着：" + target["title"], width=430, fg=TEXT,
+                       size=10, bold=True,
+                       ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(8, 0))
             row_shift = 1
         else:
             row_shift = 0
@@ -1065,10 +1062,8 @@ class LauncherDialogs:
         perm_flag = tk.Label(body, bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w")
         perm_flag.grid(row=row_after + 1, column=0, columnspan=2, sticky="w",
                        pady=(4, 0))
-        # wraplength 给到 470：最长那句（auto）量出来 435px，卡在 430 上就会把
-        # 句末那个句号甩到第二行去。
-        perm_hint = tk.Label(body, bg=PAGE_BG, fg=MUTED, font=font(9),
-                             justify="left", anchor="w", wraplength=470)
+        # 折到 470（最长那句量出来 435）：卡在 430 上会把句末句号甩到第二行。
+        perm_hint = note_label(body, width=470)
         perm_hint.grid(row=row_after + 2, column=0, columnspan=2, sticky="w",
                        pady=(2, 0))
 
@@ -1095,10 +1090,9 @@ class LauncherDialogs:
                 if session_id else
                 "第一次进这个目录，选「开新会话」。想接着上次那段聊，"
                 "就选「接着上次聊」——它接的是这个话题里最近的那次会话。")
-        tk.Label(body, text=hint, bg=PAGE_BG, fg=MUTED, font=font(9), justify="left",
-                 anchor="w", wraplength=430,
-                 ).grid(row=row_after, column=0, columnspan=2, sticky="w",
-                        pady=(12, 0))
+        note_label(body, hint, width=430,
+                   ).grid(row=row_after, column=0, columnspan=2, sticky="w",
+                          pady=(12, 0))
 
         def go(cont):
             prompt = READ_HANDOFF_PROMPT if read_var.get() else None
@@ -1139,9 +1133,8 @@ class LauncherDialogs:
 
         tk.Label(body, text=item["name"], bg=PAGE_BG, fg=TEXT, font=font(11),
                  anchor="w").grid(row=0, column=0, columnspan=2, sticky="w")
-        tk.Label(body, text=item["path"], bg=PAGE_BG, fg=MUTED, font=font(9),
-                 anchor="w", justify="left", wraplength=430,
-                 ).grid(row=1, column=0, columnspan=2, sticky="w")
+        note_label(body, item["path"], width=430, mode="mid",
+                   ).grid(row=1, column=0, columnspan=2, sticky="w")
 
         ignore_var = tk.BooleanVar(value=bool(item.get("handoff_ignore_git")))
         tk.Checkbutton(
@@ -1150,15 +1143,14 @@ class LauncherDialogs:
             activebackground=PAGE_BG, selectcolor=PANEL_BG,
             highlightthickness=0, bd=0, anchor="w",
             ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(12, 0))
-        # 头一句自己断行：Tk 只在空格处断，中英混排时它会断出"把 / handoff.md /
-        # 加进"这种半句话。后面那句长，交给 wraplength 自己折。
-        tk.Label(body, text="这个目录是个 git 仓库。\n"
-                            "勾上的话，写文档那次会让 claude 把 " + HANDOFF_FILE
-                            + " 加进 .gitignore，确认它不会被提交；不勾就什么都"
-                              "不说。",
-                 bg=PAGE_BG, fg=MUTED, font=font(9), justify="left", anchor="w",
-                 wraplength=430,
-                 ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        # 整段交给 note_label 按字宽折：中英混排里 `handoff.md` / `.gitignore` 这种
+        # 带点的词当整体搬，不会断成"把 / handoff.md / 加进"那种半句话。
+        note_label(body, "这个目录是个 git 仓库。\n"
+                         "勾上的话，写文档那次会让 claude 把 " + HANDOFF_FILE
+                         + " 加进 .gitignore，确认它不会被提交；不勾就什么都"
+                           "不说。",
+                   width=430,
+                   ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         def go():
             chosen = ignore_var.get()
@@ -1244,23 +1236,24 @@ class LauncherDialogs:
         combo.grid(row=0, column=1, sticky="w", padx=(12, 0), pady=4)
 
         # 名字可能重（用户自己起的），底下这行把路径摆出来，选的是哪个一目了然。
-        # 换个工作区就跟着换，所以要绑在下拉上重算。
-        where = tk.Label(body, bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w",
-                         justify="left", wraplength=460)
+        # 换个工作区就跟着换，所以要绑在下拉上重算。路径走中间省略：目录名在末尾，
+        # 按开头截出来几本长得一模一样。
+        where = note_label(body, width=460, mode="mid")
         where.grid(row=1, column=0, columnspan=2, sticky="w")
 
         # 权限那句是必须写的：托管是要人走开的，而"它问你话"和"它等你点允许"
         # 是两种停顿——Stop hook 只接得住前一种。等级不够高的话，用户走开一趟
         # 回来会发现它卡在权限确认上，那不是这功能失灵，是权限的事，得说在前面。
-        perm_note = tk.Label(body, bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w",
-                             justify="left", wraplength=460)
+        perm_note = note_label(body, width=460)
         perm_note.grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         def show_where(_event=None):
             item = workspaces[max(combo.current(), 0)]
             exists = os.path.isdir(item["path"])
+            # 目录不在了那句话放在路径**前面**：中间省略只保住头尾，挂在尾巴上会
+            # 把目录名挤掉，而那正是要认的部分。
             where.configure(
-                text=item["path"] + ("" if exists else "（这个目录不在了）"),
+                text=("" if exists else "这个目录不在了：") + item["path"],
                 fg=MUTED if exists else WARN)
             perm_note.configure(
                 text="权限：{}。它等你点「允许」时 hook 接不了，想让它一路跑到底，"
@@ -1309,10 +1302,9 @@ class LauncherDialogs:
                            highlightthickness=0, bd=0,
                            ).grid(row=base, column=0, columnspan=2, sticky="w",
                                   pady=(0 if index == 0 else 8, 0))
-            tk.Label(body, text=hint, bg=PAGE_BG, fg=MUTED, font=font(9),
-                     anchor="w", justify="left", wraplength=420,
-                     ).grid(row=base + 1, column=0, columnspan=2, sticky="w",
-                            padx=(22, 0))
+            note_label(body, hint, width=420,
+                       ).grid(row=base + 1, column=0, columnspan=2, sticky="w",
+                              padx=(22, 0))
 
         # 第 2 档要挑一个模型来当指挥。这一行平时整个藏起来——第 1、3 档用不着它，
         # 摆在那儿只会让人以为选哪个都影响结果。
@@ -1331,8 +1323,7 @@ class LauncherDialogs:
         if names:
             commander.current(names.index(remembered) if remembered in names else 0)
         commander.grid(row=12, column=1, sticky="w", padx=(12, 0), pady=(12, 4))
-        commander_note = tk.Label(body, bg=PAGE_BG, fg=MUTED, font=font(9),
-                                  anchor="w", justify="left", wraplength=420)
+        commander_note = note_label(body, width=420)
 
         def show_commander(_event=None):
             """把挑中那个模型是什么摆出来——预设名是用户自己起的，看不出是谁。"""
@@ -1424,12 +1415,11 @@ class LauncherDialogs:
         # 是提示，不是把面板锁住（口径见 upgrading.notice）。
         top = 0
         if upgrading.evidence(profile):
-            warn = tk.Label(
+            warn = note_label(
                 body,
-                text="{} 正在自动升级——没被卸载，先别重装，等升级完再开。"
+                "{} 正在自动升级——没被卸载，先别重装，等升级完再开。"
                 .format(profile.label),
-                bg=PAGE_BG, fg=WARN, font=font(9), anchor="w",
-                justify="left", wraplength=460)
+                width=460, fg=WARN)
             warn.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
             Tip(warn, upgrading.notice(profile))
             top = 1
@@ -1452,12 +1442,11 @@ class LauncherDialogs:
                      font=font(10, True), anchor="w").grid(
                          row=head, column=0, columnspan=2, sticky="w",
                          pady=(14, 2))
-            tk.Label(
+            note_label(
                 body,
-                text="{} 没有一键{}的路，去官网照它自己的说明装。".format(
+                "{} 没有一键{}的路，去官网照它自己的说明装。".format(
                     profile.label, what),
-                bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w",
-                justify="left", wraplength=460,
+                width=460,
             ).grid(row=head + 1, column=0, columnspan=2, sticky="w",
                    padx=(12, 0))
 
@@ -1518,12 +1507,10 @@ class LauncherDialogs:
             note = "{}　·　{}".format(route["why"], route["needs"])
             if route["note"]:
                 note = "{}　·　{}".format(note, route["note"])
-            tk.Label(body, text=note, bg=PAGE_BG,
-                     fg=MUTED if route["ready"] else WARN, font=font(9),
-                     anchor="w", justify="left",
-                     wraplength=max(460, table_width - 24),
-                     ).grid(row=row + 1, column=0, columnspan=2, sticky="w",
-                            padx=(22, 0))
+            note_label(body, note, width=max(460, table_width - 24),
+                       fg=MUTED if route["ready"] else WARN,
+                       ).grid(row=row + 1, column=0, columnspan=2, sticky="w",
+                              padx=(22, 0))
             row += 2
 
         tk.Label(body, text="要跑的命令", bg=PAGE_BG, fg=MUTED,
@@ -1881,20 +1868,18 @@ class LauncherDialogs:
         PillButton(body, "浏览…", browse, bg=PAGE_BG).grid(row=1, column=2, padx=(8, 0))
         body.columnconfigure(1, weight=1)
 
-        tk.Label(body,
-                 text="填完整的新路径。末尾那一段想改就改，等于顺手改名。\n"
-                      "搬的过程：先把整个文件夹复制过去 → 逐条对账 → 对上了才把"
-                      "旧的丢进回收站（不是永久删）。\n"
-                      "这个工作区在 Claude Code 和 CodeBuddy 各档的会话记录也会跟着搬；"
-                      "遇到同名记录不会覆盖或合并。",
-                 bg=PAGE_BG, fg=MUTED, font=font(9), justify="left", anchor="w",
-                 wraplength=430).grid(row=2, column=0, columnspan=3, sticky="w",
-                                      pady=(10, 0))
+        note_label(body,
+                   "填完整的新路径。末尾那一段想改就改，等于顺手改名。\n"
+                   "搬的过程：先把整个文件夹复制过去 → 逐条对账 → 对上了才把"
+                   "旧的丢进回收站（不是永久删）。\n"
+                   "这个工作区在 Claude Code 和 CodeBuddy 各档的会话记录也会跟着搬；"
+                   "遇到同名记录不会覆盖或合并。",
+                   width=430,
+                   ).grid(row=2, column=0, columnspan=3, sticky="w", pady=(10, 0))
 
         error = tk.StringVar(master=dialog)
-        tk.Label(body, textvariable=error, bg=PAGE_BG, fg=WARN, font=font(9),
-                 justify="left", wraplength=430).grid(row=3, column=0, columnspan=3,
-                                                     sticky="w", pady=(6, 0))
+        note_label(body, textvariable=error, width=430, fg=WARN,
+                   ).grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
 
         def go():
             target = to_var.get().strip()
@@ -1922,9 +1907,8 @@ class LauncherDialogs:
         body = make_form(dialog, "给会话改名")
         tk.Label(body, text="现在叫", bg=PAGE_BG, fg=MUTED, font=font(9),
                  anchor="w").pack(fill="x")
-        tk.Label(body, text=session["title"], bg=PAGE_BG, fg=TEXT, font=font(10),
-                 anchor="w", justify="left", wraplength=420,
-                 ).pack(fill="x", pady=(2, 10))
+        note_label(body, session["title"], width=420, fg=TEXT, size=10,
+                   ).pack(fill="x", pady=(2, 10))
         name_var = tk.StringVar(value=session["title"])
         entry = make_entry(body, name_var, width=40)
         entry.pack(fill="x")
@@ -2018,8 +2002,7 @@ class LauncherDialogs:
         dialog = self._new_dialog()
         dialog.grab_set()
         body = make_form(dialog, "会话记录 · " + item["name"])
-        tk.Label(body, text=path, bg=PAGE_BG, fg=MUTED, font=font(9), anchor="w",
-                 justify="left", wraplength=500).pack(fill="x")
+        note_label(body, path, width=500, mode="mid").pack(fill="x")
 
         area = ScrollArea(body, max_height=440)
         area.pack(fill="x", pady=(10, 0))
