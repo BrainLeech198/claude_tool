@@ -366,11 +366,11 @@ class PluginsMixin:
                                                                pady=(2, 0))
 
         if plugin.manifest and plugin.manifest.description:
-            note_label(card, plugin.manifest.description).pack(anchor="w",
-                                                              pady=(2, 0))
+            note_label(card, plugin.manifest.description, cap=560,
+                       ).pack(anchor="w", pady=(2, 0))
 
         note, color = self._plugin_status(plugin)
-        note_label(card, note, fg=color).pack(anchor="w", pady=(4, 0))
+        note_label(card, note, fg=color, cap=560).pack(anchor="w", pady=(4, 0))
 
         row = tk.Frame(card, bg=PAGE_BG)
         row.pack(fill="x", pady=(6, 0))

@@ -98,7 +98,8 @@ class FitLabel(tk.Label):
     """
 
     def __init__(self, parent, text="", width=None, size=9, fg=None, bg=None,
-                 mode="wrap", gap=0, textvariable=None, bold=False, **kwargs):
+                 mode="wrap", gap=0, textvariable=None, bold=False, cap=None,
+                 **kwargs):
         bg = PAGE_BG if bg is None else bg
         # bd/padx 归零：Label 默认 borderwidth=1、padx=1，`winfo_reqwidth` 会多出
         # 4～6 像素——折行是按文字宽度算的，这点多出来的宽度正好把行顶出容器右缘。
@@ -115,6 +116,7 @@ class FitLabel(tk.Label):
         self._mode = mode
         self._fixed = width
         self._gap = gap
+        self._cap = cap
         self._done = -1
         if textvariable is not None:
             textvariable.trace_add("write", self._var_changed)
@@ -173,6 +175,10 @@ class FitLabel(tk.Label):
         # master 刚建出来时 winfo_width() 是 1，先按一个最小宽度排，等它摆出来
         # 那次 <Configure> 再重算——窗口这时还没上屏，用户看不到中间态。
         avail = max(80, int(width) - self._gap)
+        if self._cap is not None:
+            # 跟着容器走，但不许比 cap 还宽：右栏拉成 1100 像素时，一段说明横着
+            # 铺满一整屏读起来要来回扫（中文一行超过三十来字就不好读了）。
+            avail = min(avail, self._cap)
         if avail == self._done:
             return
         self._done = avail
