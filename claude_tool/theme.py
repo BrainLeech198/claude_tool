@@ -513,11 +513,16 @@ def _wrap_units(text):
         yield unit
 
 
-def _fix_punct(lines, start=1):
+def _fix_punct(lines, start=1, max_width=None, size=11, bold=False):
     """把跑到行首的禁排标点接回上一行末尾。
 
     宁可那一行略宽一两个字，也别让「、」单独起头——这是中文排版的基本规矩。
     `start` 只重排末尾几行时从哪儿开始查。
+
+    但"略宽"在窄栏里是要还的：插件面板 `room` 只有 220～300，一个逗号就占 4%，
+    挪过去直接把那一行顶出容器右缘（实测 260 宽下顶到 268，右缘被裁掉半截）。
+    所以给了 `max_width` 时挪之前先量：会超宽就把上一行最后一个单位一起带下来
+    （中文排版叫「追出」）——标点照样跟着字走，两行也都不越界。
     """
     for index in range(start, len(lines)):
         while lines[index] and lines[index][0] in NO_LINE_START:
@@ -529,7 +534,19 @@ def _fix_punct(lines, start=1):
                     lines[index][1].isascii() and \
                     (lines[index][1].isalnum() or lines[index][1] in _GLUED):
                 break
-            lines[index - 1] += lead
+            merged = lines[index - 1] + lead
+            if max_width is not None and lines[index - 1] \
+                    and measure(merged, size, bold) > max_width:
+                units = list(_wrap_units(lines[index - 1]))
+                # 搬下来的那个单位要是自己就以标点开头，下一轮它又成了行首标点，
+                # 再搬一次还是它——原地打转（实测把截图探针整个卡死，SIGTERM 才
+                # 停下）。这种就老实把标点挪过去：宽一两个像素，好过死循环。
+                if len(units) > 1 and units[-1][0] not in NO_LINE_START:
+                    moved = units.pop()
+                    lines[index - 1] = "".join(units)
+                    lines[index] = moved + lines[index]
+                    continue
+            lines[index - 1] = merged
             lines[index] = lines[index][1:]
     return lines
 
@@ -571,27 +588,11 @@ def _balance_tail(lines, max_width, size, bold):
     return lines
 
 
-def wrap_text(text, max_width, size=11, bold=False):
-    """按实际字宽折行，返回带 \\n 的文本。
-
-    给说明文字用：中文没有空格，交给 Tk 的 wraplength 会断出很短的半行（实测
-    "每个 agent 都得先有自己的命令行…" 被断成第一行只有"每个 agent"）。这里
-    逐单位量宽累加，断在放不下的那个之前；断完再把行首标点挪回上一行——中文
-    排版不该让逗号句号顶在行头。单词、路径这类西文整体不拆。收尾再匀一次
-    末行，免得最后一行只剩一两个字。
-
-    max_width 太小（首帧宽度没算出来）就原样返回。
-    """
-    text = str(text or "")
-    if max_width <= 0 or not text:
-        return text
+def _wrap_paragraph(text, max_width, size, bold):
+    """折**一段**（不含换行符）的文字，返回行列表。"""
     lines = []
     line = ""
     for unit in _wrap_units(text):
-        if unit == "\n":
-            lines.append(line)
-            line = ""
-            continue
         too_wide = (measure(line + unit, size, bold) if line
                     else measure(unit, size, bold)) > max_width
         if not too_wide:
@@ -612,10 +613,36 @@ def wrap_text(text, max_width, size=11, bold=False):
             else:
                 line += char
     lines.append(line)
-    _fix_punct(lines)
+    _fix_punct(lines, max_width=max_width, size=size, bold=bold)
     lines = _balance_tail(lines, max_width, size, bold)
     # 匀完末行有可能把标点搬到行首（搬过来的那个单位正好以标点开头）。
-    _fix_punct(lines, start=max(1, len(lines) - 2))
+    _fix_punct(lines, start=max(1, len(lines) - 2),
+               max_width=max_width, size=size, bold=bold)
+    return lines
+
+
+def wrap_text(text, max_width, size=11, bold=False):
+    """按实际字宽折行，返回带 \\n 的文本。
+
+    给说明文字用：中文没有空格，交给 Tk 的 wraplength 会断出很短的半行（实测
+    "每个 agent 都得先有自己的命令行…" 被断成第一行只有"每个 agent"）。这里
+    逐单位量宽累加，断在放不下的那个之前；断完再把行首标点挪回上一行——中文
+    排版不该让逗号句号顶在行头。单词、路径这类西文整体不拆。收尾再匀一次
+    末行，免得最后一行只剩一两个字。
+
+    **按 `\\n` 分段**，一段一段折、一段一段匀末行。原文的换行是作者写定的
+    （书卡简介三句各一行、交接说明"这个目录是个 git 仓库。\\n勾上的话…"），
+    匀末行要是跨过它，就成了「第一句。/ 第 / 二句。第三句。」——上一版真这么
+    干过，插件面板的截图里一眼看得出来。
+
+    max_width 太小（首帧宽度没算出来）就原样返回。
+    """
+    text = str(text or "")
+    if max_width <= 0 or not text:
+        return text
+    lines = []
+    for paragraph in text.split("\n"):
+        lines.extend(_wrap_paragraph(paragraph, max_width, size, bold))
     return "\n".join(lines)
 
 
