@@ -31,6 +31,18 @@ window.MIRROR_BASE = "https://github.com/BrainLeech198/claude_tool/releases/down
 // 也拿官网上这个数当兜底（npm 问不到的时候用）——改它没用，那是打包时写死的。
 window.RELEASES = [
   {
+    "version": "1.5.4",
+    "date": "2026-12-11",
+    "notes": "本次补丁修复 OpenAI Responses 模型连通性测试误报。\n\n新增\n无。\n\n修复\n- 连通性测试使用 Responses API 允许的最低输出上限，并要求简短回复；正常对话请求不变。",
+    "claude": "",
+    "windows": {
+      "file": "ClaudeLauncher-1.5.4-Setup.exe",
+      "size": 10709186
+    },
+    "linux": null,
+    "macos": null
+  },
+  {
     "version": "1.5.3",
     "date": "2026-12-11",
     "notes": "Windows 启动器更新会自动停止占用安装文件的本地网关，新安装包也会存到系统 Downloads。\n\n新增\n- Windows 新版安装包保存到系统 Downloads，用户可查看和清理。\n\n修复\n- 安装前停止本地模型网关，避免其进程占用 claude_tool.exe。\n- 网关无法退出时取消安装交接并提示原因；提醒用户依赖网关的独立会话会断开。",
