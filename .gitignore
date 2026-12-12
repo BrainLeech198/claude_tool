@@ -52,6 +52,10 @@ temp/
 # 跟作品集那边（D:\File\claude\type）同一条口径。
 .workbuddy/
 
+# 别的 AI 工具（Trae）在这台机器上留下的工作目录，跟 .workbuddy 同一口径：
+# 里面是诊断草稿与实施计划，留着有用，但不必进版本库。
+.trae/
+
 # 编辑器
 .vscode/
 .idea/
