@@ -79,9 +79,19 @@ def _split_row(parent, left, right, theme, right_color=None):
 
 
 def _wrapped(parent, text, theme, room, color=None, size=9, pady=(0, 0)):
-    tk.Label(parent, text=text, bg=theme.PAGE_BG, fg=color or theme.MUTED,
-             font=theme.font(size), anchor="w", justify="left",
-             wraplength=room).pack(anchor="w", pady=pady)
+    """按字宽折好再摆，不用 Tk 的 wraplength（理由见 novel_new._fit）。
+
+    `room` 是这块面板建出来时量的右栏宽度。面板每选中一次书就整块重建，所以
+    右栏宽度变了、重新选一下就对上了，不必再跟着 <Configure> 排第二遍。
+    """
+    label = tk.Label(parent, bg=theme.PAGE_BG, fg=color or theme.MUTED,
+                     font=theme.font(size), anchor="w", justify="left")
+    wrapper = getattr(theme, "wrap_text", None)
+    if callable(wrapper):
+        label.configure(text=wrapper(text, room, size) if text else "")
+    else:
+        label.configure(text=text, wraplength=room)
+    label.pack(anchor="w", pady=pady)
 
 
 def _chapter_label(item):

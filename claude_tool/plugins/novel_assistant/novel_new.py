@@ -113,32 +113,29 @@ def new_book(host):
     _label(body, "书名（留空就用文件夹名）", theme)
     widgets.make_entry(body, title_var, width=40).pack(fill="x", ipady=4)
 
-    error_var = tk.StringVar()
-    tk.Label(body, textvariable=error_var, bg=theme.PAGE_BG, fg=theme.WARN,
-             font=theme.font(9), anchor="w", justify="left",
-             wraplength=400).pack(fill="x", pady=(8, 0))
+    _error_label, error = _error_line(body, theme)
 
     def submit(_event=None):
         parent = os.path.normpath(parent_var.get().strip() or ".")
         name = _clean_folder(folder_var.get())
         problem = _folder_problem(name)
         if problem:
-            error_var.set(problem)
+            error(problem)
             return "break"
         target = os.path.join(parent, name)
         if not os.path.isdir(parent):
-            error_var.set("父目录不存在：{}".format(parent))
+            error("父目录不存在：{}".format(parent))
             return "break"
         if os.path.exists(target) and not os.path.isdir(target):
-            error_var.set("同名文件已经存在：{}".format(target))
+            error("同名文件已经存在：{}".format(target))
             return "break"
         if os.path.isdir(target) and not is_empty_dir(target):
-            error_var.set("这个文件夹已经存在而且不是空的，换个名字吧。")
+            error("这个文件夹已经存在而且不是空的，换个名字吧。")
             return "break"
         title = _clean_title(title_var.get()) or name
         ok, made, detail = scaffold(target, title)
         if not ok:
-            error_var.set("建不出来：{}".format(detail))
+            error("建不出来：{}".format(detail))
             return "break"
         entry = _add_workspace(host, target, name=title)
         host.log("建好《{}》{}（{}）".format(
@@ -171,15 +168,12 @@ def init_current(host, path):
     entry.pack(fill="x", ipady=4)
     _label(body, "会生成 书籍信息.md 和 story/，已有的文件不会被覆盖。", theme)
 
-    error_var = tk.StringVar()
-    tk.Label(body, textvariable=error_var, bg=theme.PAGE_BG, fg=theme.WARN,
-             font=theme.font(9), anchor="w", justify="left",
-             wraplength=400).pack(fill="x", pady=(8, 0))
+    _error_label, error = _error_line(body, theme)
 
     def submit(_event=None):
         ok, made, title = scaffold(path, title_var.get())
         if not ok:
-            error_var.set("初始化失败：{}".format(title))
+            error("初始化失败：{}".format(title))
             return "break"
         _add_workspace(host, path)
         host.log("《{}》初始化好了{}".format(
@@ -226,10 +220,46 @@ def _dialog(title):
     return dialog
 
 
+def _fit(theme, label, text, room, size=9):
+    """把一段话按 room 折好塞给 label，不要用 Tk 的 wraplength。
+
+    wraplength 是照英文写的：只在空格处断行，中英混排的句子会在第一个空格提前
+    断，「会生成 书籍信息.md 和 story/」这种就被劈成两半；错误提示里带整条路径
+    时更难看。
+
+    **不 import claude_tool.widgets.note_label**：插件只认宿主递进来的
+    theme/widgets 两样东西（见 plugins/host.py 的开头）。直接 import 宿主的内部
+    模块等于绕过 api_version 那道门槛——本文件里没有一个 `claude_tool.*` 的 import，
+    这条得保持。老宿主没有 wrap_text 就退回交给 Tk，至少不崩。
+    """
+    wrapper = getattr(theme, "wrap_text", None)
+    if callable(wrapper):
+        label.configure(text=wrapper(text, room, size) if text else "")
+    else:
+        label.configure(text=text, wraplength=room)
+
+
 def _label(parent, text, theme, pady=(0, 3)):
-    tk.Label(parent, text=text, bg=theme.PAGE_BG, fg=theme.MUTED,
-             font=theme.font(9), anchor="w", justify="left",
-             wraplength=400).pack(fill="x", pady=pady)
+    label = tk.Label(parent, bg=theme.PAGE_BG, fg=theme.MUTED,
+                     font=theme.font(9), anchor="w", justify="left")
+    _fit(theme, label, text, 400, 9)
+    label.pack(fill="x", pady=pady)
+
+
+def _error_line(parent, theme, room=400):
+    """错误提示行：返回 `(label, say)`，文字由 say 填。
+
+    文字是后填的（哪一步出错才知道说什么），所以留个 say 收口，折行只在一处做。
+    错误里常带着整条路径——不折会被横向裁掉，按 wraplength 折又会断在空格上。
+    """
+    label = tk.Label(parent, bg=theme.PAGE_BG, fg=theme.WARN,
+                     font=theme.font(9), anchor="w", justify="left")
+    label.pack(fill="x", pady=(8, 0))
+
+    def say(message):
+        _fit(theme, label, message, room, 9)
+
+    return label, say
 
 
 def _finish(dialog, widgets, buttons):
